@@ -926,21 +926,24 @@ impl Disktree {
         self.notice = Some(match self.power_settings_path.as_deref() {
             Some(path) => match crate::power::save(path, preset) {
                 Ok(()) => (
-                    format!("{label} from the next scan; r rescans now"),
+                    crate::i18n::tf(
+                        "{0} from the next scan; r rescans now",
+                        &[&label],
+                    ),
                     Status::Success,
                 ),
                 Err(error) => (
-                    format!(
-                        "{label} from the next scan, but it could not be \
-                         saved: {error}"
+                    crate::i18n::tf(
+                        "{0} from the next scan, but it could not be saved: {1}",
+                        &[&label, &error],
                     ),
                     Status::Warning,
                 ),
             },
             None => (
-                format!(
-                    "{label} from the next scan; no settings directory to \
-                     save it in"
+                crate::i18n::tf(
+                    "{0} from the next scan; no settings directory to save it in",
+                    &[&label],
                 ),
                 Status::Warning,
             ),
@@ -3238,6 +3241,13 @@ impl Disktree {
             "b" if !control && shift => self.open_backup(cx),
             "b" if !control => self.toggle_mark_selected(MarkKind::Backup, cx),
             "tab" => self.cycle_sibling(if shift { -1 } else { 1 }, cx),
+            // Only backup marks: the list there is to review is the backup's.
+            "c" if !control
+                && self.marks.is_empty()
+                && !self.backup_marks.is_empty() =>
+            {
+                self.open_backup(cx);
+            }
             "c" if !control => {
                 if self.marks.is_empty() {
                     self.notice = Some((

@@ -31,12 +31,12 @@ impl PowerEfficiency {
         }
     }
 
-    pub const fn name(self) -> &'static str {
+    pub fn name(self) -> &'static str {
         match self {
-            Self::Miser => "Miser",
-            Self::Balanced => "Balanced",
-            Self::Aggressive => "Aggressive",
-            Self::DrainMyBattery => "Drain My Battery",
+            Self::Miser => crate::i18n::t("Miser"),
+            Self::Balanced => crate::i18n::t("Balanced"),
+            Self::Aggressive => crate::i18n::t("Aggressive"),
+            Self::DrainMyBattery => crate::i18n::t("Drain My Battery"),
         }
     }
 
@@ -90,8 +90,11 @@ impl PowerEfficiency {
 }
 
 pub fn workers(count: usize) -> String {
-    let unit = if count == 1 { "worker" } else { "workers" };
-    format!("{count} {unit}")
+    if count == 1 {
+        crate::i18n::tf("{0} worker", &[&count])
+    } else {
+        crate::i18n::tf("{0} workers", &[&count])
+    }
 }
 
 pub fn cpu_threads() -> usize {

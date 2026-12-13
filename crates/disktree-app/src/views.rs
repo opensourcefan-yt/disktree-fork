@@ -851,7 +851,7 @@ fn view_settings(
             window,
             cx,
         )
-        .w(size::RANKING_CHOICE)
+        .min_w(size::RANKING_CHOICE)
         // Tighter than a standalone group, so the segmented control shares
         // the checkboxes' height and centre line.
         .p(space::XXS)
@@ -1049,7 +1049,9 @@ fn power_efficiency(app: &Disktree, cx: &Context<'_, Disktree>) -> Div {
     let theme = cx.omarchy().clone();
     let cpus = app.cpu_threads;
     let threads = app.options.threads.max_threads.min(cpus);
-    let name = app.power_choice.map_or("Custom", PowerEfficiency::name);
+    let name = app
+        .power_choice
+        .map_or_else(|| crate::i18n::t("Custom"), PowerEfficiency::name);
     let open = app.power_menu.is_some();
     let trigger = div()
         .id("power-efficiency")
@@ -1065,7 +1067,10 @@ fn power_efficiency(app: &Disktree, cx: &Context<'_, Disktree>) -> Div {
         }))
         .child(
             button("power-toggle", "", ButtonVariant::Secondary, cx)
-                .accessibility_label(format!("Power Efficiency: {name}"))
+                .accessibility_label(crate::i18n::tf(
+                    "Power Efficiency: {0}",
+                    &[&name],
+                ))
                 .selected(open)
                 .tab_stop(false)
                 .child(widgets::signal(
@@ -1090,9 +1095,13 @@ fn power_efficiency(app: &Disktree, cx: &Context<'_, Disktree>) -> Div {
         with_tooltip(
             trigger,
             format!(
-                "Power Efficiency: {name} \u{00b7} {} of {cpus} CPUs\n\
-                 {POWER_TRADEOFF}\nUsed from the next scan, and remembered.",
-                power::workers(threads)
+                "{}\n{}\n{}",
+                crate::i18n::tf(
+                    "Power Efficiency: {0} \u{00b7} {1} of {2} CPUs",
+                    &[&name, &power::workers(threads), &cpus],
+                ),
+                crate::i18n::t(POWER_TRADEOFF),
+                crate::i18n::t("Used from the next scan, and remembered."),
             ),
         )
     };
@@ -1128,8 +1137,8 @@ fn power_efficiency(app: &Disktree, cx: &Context<'_, Disktree>) -> Div {
                 .py(space::XS)
                 .text_size(text::CAPTION)
                 .text_color(theme.secondary.opacity(0.8))
-                .child("Scan workers")
-                .child(format!("{cpus} CPUs")),
+                .child(crate::i18n::t("Scan workers"))
+                .child(crate::i18n::tf("{0} CPUs", &[&cpus])),
         );
     for (index, preset) in PowerEfficiency::ALL.into_iter().enumerate() {
         let offered = preset.available(cpus);
@@ -1202,7 +1211,7 @@ fn power_efficiency(app: &Disktree, cx: &Context<'_, Disktree>) -> Div {
             let below = PowerEfficiency::ALL[index - 1].name();
             with_tooltip(
                 row.opacity(0.45),
-                format!("Same as {below} with {cpus} CPUs"),
+                crate::i18n::tf("Same as {0} with {1} CPUs", &[&below, &cpus]),
             )
         };
         menu = menu.child(row);
@@ -2409,6 +2418,10 @@ fn disk_section(
             (!app.marks.is_empty())
                 .then(|| review_button(app, reclaiming, theme, cx)),
         )
+        .children(
+            (!app.backup_marks.is_empty())
+                .then(|| backup_button(app, theme, cx)),
+        )
 }
 
 /// The way to the review screen, where the saving is: it says what is
@@ -2457,6 +2470,51 @@ fn review_button(
                 )),
         )
         .child(gpui_omarchy::keycap("c", cx))
+}
+
+/// The way to the backup screen, beside the disk like the review button, so
+/// marking only for backup still leaves a button where the eye already is.
+/// Outlined in the backup green; shift-b opens the same screen.
+fn backup_button(
+    app: &Disktree,
+    theme: &Theme,
+    cx: &Context<'_, Disktree>,
+) -> impl IntoElement {
+    let color = theme.success;
+    div()
+        .id("backup-review")
+        .debug_selector(|| "backup-review".into())
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(space::SM)
+        .mt(space::XS)
+        .px(space::MD)
+        .py(space::SM)
+        .border_1()
+        .border_color(color)
+        .bg(color.opacity(0.1))
+        .hover(move |style| style.bg(color.opacity(0.18)))
+        .active(move |style| style.bg(color.opacity(0.26)))
+        .on_click(cx.listener(|this, _, window, cx| {
+            this.open_backup(cx);
+            window.focus(&this.focus, cx);
+        }))
+        .child(
+            div()
+                .flex_1()
+                .min_w_0()
+                .text_size(text::BODY)
+                .text_color(color)
+                .whitespace_nowrap()
+                .overflow_hidden()
+                .text_ellipsis()
+                .child(crate::i18n::tf(
+                    "Copy {0} to backup…",
+                    &[&app.backup_marks.len()],
+                )),
+        )
+        .child(gpui_omarchy::keycap("B", cx))
 }
 
 // ── key bar ─────────────────────────────────────────────────────────────

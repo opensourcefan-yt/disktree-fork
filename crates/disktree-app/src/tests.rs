@@ -2122,6 +2122,42 @@ fn b_marks_for_backup_apart_from_removal(cx: &mut TestAppContext) {
     assert!(read(&view, cx, |app| app.notice.is_some()));
 }
 
+/// Marking only for backup still leaves a button by the disk, and both the
+/// button's key and c reach the backup screen.
+#[gpui_kit::test]
+fn marking_only_for_backup_shows_its_review_button(cx: &mut TestAppContext) {
+    use gpui_kit::Modifiers;
+
+    cx.update(gpui_omarchy::init);
+    let temp = fixture();
+    let (view, cx) = view_over(temp.path(), cx);
+    cx.simulate_resize(gpui_kit::size(px(1200.), px(800.)));
+    update(&view, cx, |app, _| {
+        app.space = Some(disktree_core::space::SpaceInfo {
+            total: 1 << 40,
+            free: 1 << 39,
+            available: 1 << 39,
+        });
+    });
+    draw(cx);
+    assert!(cx.debug_bounds("backup-review").is_none(), "nothing marked");
+
+    press(cx, "b");
+    assert!(read(&view, cx, |app| app.marks.is_empty()));
+    let button = cx.debug_bounds("backup-review").expect("backup button");
+    assert!(cx.debug_bounds("review").is_none(), "no removal to review");
+
+    // c has no removal list to show, so it shows the backup's.
+    press(cx, "c");
+    assert_eq!(read(&view, cx, |app| app.screen), Screen::Backup);
+    press(cx, "escape");
+    assert_eq!(read(&view, cx, |app| app.screen), Screen::Explore);
+
+    cx.simulate_click(button.center(), Modifiers::none());
+    draw(cx);
+    assert_eq!(read(&view, cx, |app| app.screen), Screen::Backup);
+}
+
 /// The whole flow: mark, review, type a destination, copy. A name already
 /// at the destination gets a number, and what the guards refuse stays.
 #[gpui_kit::test]
