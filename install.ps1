@@ -1,7 +1,7 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Install disktree: the release binary and its language files.
+    Install SapiaOStree: the release binary and its language files.
 
 .DESCRIPTION
     Copies disktree.exe and every disktree.<lang>.i18n.txt beside it, so the
@@ -64,7 +64,7 @@ if (-not $NoBuild -and -not (Test-Path $binary)) {
     if (-not (Test-Path $build)) {
         throw "no $binary and no build.ps1; build disktree first"
     }
-    Write-Host 'Building disktree (release)...'
+    Write-Host 'Building SapiaOStree (release)...'
     & $build
 }
 

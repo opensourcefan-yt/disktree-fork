@@ -199,7 +199,7 @@ fn run() -> Result<()> {
                         titlebar: Some(gpui_kit::TitlebarOptions {
                             title: Some(
                                 format!(
-                                    "disktree · {}",
+                                    "SapiaOStree · {}",
                                     marks::display_path(
                                         &title_root,
                                         home.as_deref(),

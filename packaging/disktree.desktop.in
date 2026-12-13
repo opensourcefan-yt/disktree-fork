@@ -1,7 +1,7 @@
 [Desktop Entry]
 Type=Application
 Version=1.0
-Name=disktree
+Name=SapiaOStree
 GenericName=Disk space treemap
 Comment=Find what is using a volume, mark what should go, remove it
 Exec=@BINDIR@/disktree %f
@@ -11,7 +11,7 @@ Categories=System;Filesystem;
 Keywords=disk;space;usage;du;treemap;cleanup;
 StartupNotify=true
 StartupWMClass=disktree
-# Registered for directories, so a file manager can offer "Open with disktree".
+# Registered for directories, so a file manager can offer "Open with SapiaOStree".
 # This adds a handler; it does not become the default.
 MimeType=inode/directory;
 Actions=disk;

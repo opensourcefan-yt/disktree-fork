@@ -1,5 +1,5 @@
 #!/bin/sh
-# Install a disktree release: the binary, a desktop entry and an icon.
+# Install a SapiaOStree release: the binary, a desktop entry and an icon.
 #
 #   ./install.sh                  # into ~/.local, no root needed
 #   sudo PREFIX=/usr/local ./install.sh
@@ -30,7 +30,7 @@ if command -v update-desktop-database >/dev/null 2>&1; then
     update-desktop-database "$APPDIR" 2>/dev/null || true
 fi
 
-echo "installed disktree $VERSION:"
+echo "installed SapiaOStree $VERSION:"
 echo "  $BINDIR/disktree"
 echo "  $APPDIR/disktree.desktop"
 echo "  $ICONDIR/disktree.svg"

@@ -1,11 +1,11 @@
-# disktree
+# SapiaOStree
 
-![disktree: a home directory as a treemap, coloured by kind of data, with reclaimable space hatched and the selection, findings and free space in the side panel](assets/screenshot.png)
+![SapiaOStree: a home directory as a treemap, coloured by kind of data, with reclaimable space hatched and the selection, findings and free space in the side panel](assets/screenshot.png)
 
 Find what is filling a disk, mark what should go, and remove it — with the
 volume's free space in view the whole time.
 
-disktree is a treemap for Omarchy. It scans your home directory by default,
+SapiaOStree is a treemap for Omarchy. It scans your home directory by default,
 draws every directory as a nested mosaic sized by what it really costs on disk,
 and lets you walk into it with the keyboard or the mouse. Mark as much as you
 like; nothing happens until you review the list and commit, and the permanent
@@ -17,7 +17,7 @@ Omarchy theme and behaves like the rest of the desktop.
 
 ## This fork
 
-This is Davide's fork, [`opensourcefan-yt/disktree-fork`](https://github.com/opensourcefan-yt/disktree-fork).
+SapiaOStree is Davide's fork, [`opensourcefan-yt/disktree-fork`](https://github.com/opensourcefan-yt/disktree-fork).
 It is based on [`SteMoeller/disktree`](https://github.com/SteMoeller/disktree),
 itself a fork of [`tobi/disktree`](https://github.com/tobi/disktree), and adds:
 
@@ -33,6 +33,13 @@ itself a fork of [`tobi/disktree`](https://github.com/tobi/disktree), and adds:
   and nothing at the destination is ever overwritten: a name already there
   gets a number (`notes (2).txt`, `photos (2)`). See
   [Backing up](#backing-up).
+
+**Name.** The app is shown as SapiaOStree: window title, in-app heading,
+macOS application menu, and the name in the Linux launcher. For
+compatibility with the upstream layout, the command-line binary is still
+called `disktree`, and so are the crate names, the language file names
+(`disktree.<lang>.i18n.txt`), the config folder (`~/.config/disktree`) and
+the window class (`disktree`).
 
 The removal safety rules (see [What it refuses to do](#what-it-refuses-to-do))
 are unchanged: `removal.rs` is untouched, and the backup reuses them. The release downloads and AUR packages mentioned below belong to
@@ -74,7 +81,7 @@ make install
 
 - `~/.local/bin/disktree`
 - the language files, `~/.local/bin/disktree.*.i18n.txt`
-- a desktop entry, so disktree is in the launcher and in a file manager's
+- a desktop entry, so SapiaOStree is in the launcher and in a file manager's
   **Open with** for a directory (it adds a handler; it never becomes the
   default)
 - an icon
@@ -584,6 +591,25 @@ one line each, tickets in order.
   scan begins, and `ctrl-shift-a` restarts as administrator from the first
   frame instead of waiting for the walk to report errors.
 
-## License
+## Credits and license
 
-MIT
+SapiaOStree is based on [`tobi/disktree`](https://github.com/tobi/disktree)
+by Tobi Lütke, through [`SteMoeller/disktree`](https://github.com/SteMoeller/disktree)
+by Stefan Möller. Thanks to both authors.
+
+**Independent fork.** SapiaOStree is an independent fork based on `disktree`
+by Tobi Lütke and on `SteMoeller/disktree` (MIT License). It is not
+affiliated with, endorsed by, or maintained by Tobi Lütke, Stefan Möller,
+or the original Disktree project.
+
+**Fork indipendente.** SapiaOStree è un fork indipendente basato su
+`disktree` di Tobi Lütke e su `SteMoeller/disktree` (licenza MIT). Non è
+affiliato a, approvato da o mantenuto da Tobi Lütke, Stefan Möller o dal
+progetto Disktree originale.
+
+MIT License, as the upstream projects. The original copyright notices are
+kept in [`LICENSE`](LICENSE):
+
+- Copyright (c) 2026 Tobi Lütke
+- Copyright (c) 2026 Stefan Möller
+- Copyright (c) 2026 Davide Savo
