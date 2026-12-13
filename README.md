@@ -15,6 +15,43 @@ Built with [GPUI](https://gpui-kit.com/) through
 [gpui-omarchy](https://github.com/huacnlee/gpui-omarchy), so it follows your
 Omarchy theme and behaves like the rest of the desktop.
 
+## This fork
+
+This is Davide's fork, [`opensourcefan-yt/disktree-fork`](https://github.com/opensourcefan-yt/disktree-fork).
+It is based on [`SteMoeller/disktree`](https://github.com/SteMoeller/disktree),
+itself a fork of [`tobi/disktree`](https://github.com/tobi/disktree), and adds:
+
+- **Italian and English interface.** Every string lives in a
+  `disktree.<lang>.i18n.txt` file: `disktree.en.i18n.txt` (also compiled in),
+  `disktree.it.i18n.txt` and the German `disktree.de.i18n.txt` inherited
+  from SteMoeller. The app starts in the system language when a file for it
+  exists, and the language picker in the footer switches between them.
+- **Mark for backup** *(planned)*: mark files and directories for backup, next
+  to *Mark for removal*, and copy them to a chosen path or disk from the review
+  screen, under the same safety rules as removal.
+
+The removal safety rules (see [What it refuses to do](#what-it-refuses-to-do))
+are unchanged. The release downloads and AUR packages mentioned below belong to
+the upstream project and do not include the Italian file; to get it, build this
+fork from source.
+
+### Languages
+
+Language files are looked up once at startup, in this order: beside the
+executable, the working directory, then `~/.config/disktree` (`%APPDATA%\disktree`
+on Windows). The first file found for a language wins. A key is the English
+text, so a missing key, or a missing file, shows English.
+
+`make install` copies every `disktree.*.i18n.txt` next to the binary in
+`~/.local/bin`; `install.ps1` and `build.ps1` do the same on Windows. To try a
+file without installing, run `disktree` from a directory that contains it, or
+copy it to `~/.config/disktree/`.
+
+To add a language, copy `disktree.en.i18n.txt` to `disktree.<code>.i18n.txt`,
+translate the text after the `=` (after the TAB for the few keys that contain
+`=` themselves) and keep every `{0}`, `{1}` placeholder. Every new string in
+the code goes into both the English and the Italian file.
+
 ## Install
 
 Download `disktree-*-x86_64-linux.tar.gz` (`aarch64-linux` on ARM) from the
@@ -23,15 +60,16 @@ it, and run `./install.sh` inside (or just copy `disktree` onto your
 `PATH`). Or build it:
 
 ```sh
-git clone https://github.com/tobi/disktree
-cd disktree
+git clone https://github.com/opensourcefan-yt/disktree-fork
+cd disktree-fork
 make install
 ```
 
-`make install` builds a release binary and puts three things under `~/.local`
+`make install` builds a release binary and puts four things under `~/.local`
 (no root needed):
 
 - `~/.local/bin/disktree`
+- the language files, `~/.local/bin/disktree.*.i18n.txt`
 - a desktop entry, so disktree is in the launcher and in a file manager's
   **Open with** for a directory (it adds a handler; it never becomes the
   default)
