@@ -1,4 +1,4 @@
-//! The screens: explore, review, running and done.
+//! The screens: explore, review, running, done and backup.
 //!
 //! Each function is a pure reading of [`Disktree`], so what a screen shows is
 //! always exactly what the state says — there is no second copy of anything to
@@ -27,7 +27,7 @@ use gpui_kit::prelude::FluentBuilder as _;
 
 use crate::palette;
 use crate::state::{
-    ColorMode, Crumb, Disktree, PANEL_REMS, Screen, panel_width,
+    ColorMode, Crumb, Disktree, MarkKind, PANEL_REMS, Screen, panel_width,
 };
 use crate::treemap_view::{self, Mosaic};
 use crate::ui::{icon, size, space, text};
@@ -49,6 +49,7 @@ pub fn root(
         Screen::Review => review(app, window, cx),
         Screen::Running => running(app, cx),
         Screen::Done => done(app, cx),
+        Screen::Backup => backup(app, cx),
     };
 
     let mut root = div()
@@ -1450,7 +1451,8 @@ fn side_panel(
                 .overflow_y_scroll()
                 .child(worth_section(app, theme, cx))
                 .child(rule())
-                .child(marked_section(app, theme, cx)),
+                .child(marked_section(app, theme, cx))
+                .children(backup_section(app, theme, cx)),
         )
         .children(notice_line(app, theme, cx))
         .children(privacy_line(app, theme, cx))
@@ -1662,6 +1664,20 @@ fn selection_section(
             cx,
         ));
     }
+    let backed_up = path
+        .as_deref()
+        .is_some_and(|path| app.backup_marks.contains(path));
+    if backed_up
+        || path
+            .as_deref()
+            .is_some_and(|path| app.backup_marks.ancestor(path).is_some())
+    {
+        chips.push(widgets::chip(
+            crate::i18n::t("Marked for backup"),
+            theme.success,
+            cx,
+        ));
+    }
     if node.read_error {
         chips.push(widgets::chip(
             crate::i18n::t("Partly unreadable"),
@@ -1702,6 +1718,22 @@ fn selection_section(
                 )),
             );
         }
+        let backup_crumbs = target.clone();
+        let backup_button = button(
+            "backup",
+            if backed_up {
+                crate::i18n::t("Unmark backup")
+            } else {
+                crate::i18n::t("Backup")
+            },
+            ButtonVariant::Outline,
+            cx,
+        )
+        .tab_stop(false)
+        .on_click(cx.listener(move |this, _, window, cx| {
+            this.toggle_backup_mark(&backup_crumbs, cx);
+            window.focus(&this.focus, cx);
+        }));
         // Inside a marked directory there is nothing to mark on its own: it
         // goes with that directory, so the button offers to keep it by
         // unmarking the directory instead.
@@ -1741,6 +1773,7 @@ fn selection_section(
         } else {
             mark
         });
+        actions = actions.child(backup_button);
     }
 
     section
@@ -2010,6 +2043,76 @@ fn marked_section(
         );
     }
     section
+}
+
+/// The backup list in the panel: how much, and the way to the backup
+/// screen. Absent until something is marked for backup.
+fn backup_section(
+    app: &Disktree,
+    theme: &Theme,
+    cx: &Context<'_, Disktree>,
+) -> Option<Div> {
+    let count = app.backup_marks.len();
+    if count == 0 {
+        return None;
+    }
+    let bytes = app.backup_plan().bytes();
+    let color = theme.success;
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(space::XS)
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(widgets::eyebrow(
+                        crate::i18n::tf("Backup · {0}", &[&count]),
+                        cx,
+                    ))
+                    .child(
+                        div()
+                            .text_size(text::CAPTION)
+                            .text_color(theme.secondary)
+                            .child(human_bytes(bytes)),
+                    ),
+            )
+            .child(
+                div()
+                    .id("open-backup")
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap(space::SM)
+                    .px(space::MD)
+                    .py(space::SM)
+                    .border_1()
+                    .border_color(color)
+                    .bg(color.opacity(0.1))
+                    .hover(move |style| style.bg(color.opacity(0.18)))
+                    .on_click(cx.listener(|this, _, window, cx| {
+                        this.open_backup(cx);
+                        window.focus(&this.focus, cx);
+                    }))
+                    .child(
+                        div()
+                            .flex_1()
+                            .min_w_0()
+                            .text_color(color)
+                            .whitespace_nowrap()
+                            .overflow_hidden()
+                            .text_ellipsis()
+                            .child(crate::i18n::tf(
+                                "Copy {0} to backup…",
+                                &[&count],
+                            )),
+                    )
+                    .child(gpui_omarchy::keycap("B", cx)),
+            ),
+    )
 }
 
 /// Marked rows the panel lists before pointing at the review screen.
@@ -2368,7 +2471,7 @@ fn key_bar(
 ) -> Div {
     // Most useful first, so a narrow window clips the least useful. The
     // third column is the hover help: keys, label, help.
-    let hints: [(&str, &str, &str); 11] = [
+    let hints: [(&str, &str, &str); 12] = [
         (
             "space",
             "mark",
@@ -2384,6 +2487,11 @@ fn key_bar(
             "c",
             "review",
             "Show the list of marked paths before anything is removed.",
+        ),
+        (
+            "b",
+            "backup",
+            "Mark or unmark the tile for backup; shift-b shows the backup list.",
         ),
         (
             "hjkl",
@@ -2818,6 +2926,7 @@ fn review(
             .find(|blocked| blocked.path == item.path)
             .map(|blocked| blocked.reason.clone());
         list = list.child(mark_row(
+            MarkKind::Trash,
             index,
             item,
             is_covered,
@@ -2872,7 +2981,12 @@ fn review(
 
 /// One marked path. Lanes are fixed, so names, bars and sizes line up down
 /// the list and sizes can be compared by eye.
+#[allow(
+    clippy::too_many_arguments,
+    reason = "one row of either list; every argument is what the row shows"
+)]
 fn mark_row(
+    kind: MarkKind,
     index: usize,
     item: &Target,
     covered: bool,
@@ -2965,7 +3079,10 @@ fn mark_row(
             )
             .on_click(cx.listener({
                 let path = item.path.clone();
-                move |this, _, _, cx| this.unmark(&path.clone(), cx)
+                move |this, _, _, cx| match kind {
+                    MarkKind::Trash => this.unmark(&path.clone(), cx),
+                    MarkKind::Backup => this.unmark_backup(&path.clone(), cx),
+                }
             })),
         )
 }
@@ -3233,6 +3350,7 @@ fn review_footer(app: &Disktree, theme: &Theme, cx: &App) -> Div {
         .child(widgets::hint("!", crate::i18n::t("unmark all"), cx))
         .child(widgets::hint("s", crate::i18n::t("save list"), cx))
         .child(widgets::hint("a", crate::i18n::t("copy as prompt"), cx))
+        .child(widgets::hint("b", crate::i18n::t("backup list"), cx))
         .child(widgets::hint("esc", crate::i18n::t("back"), cx))
         .child(div().flex_1())
         .child(
@@ -3520,6 +3638,395 @@ fn done(app: &Disktree, cx: &gpui_kit::Context<'_, Disktree>) -> Div {
                 )
                 .child(widgets::hint("enter", crate::i18n::t("continue"), cx)),
         )
+}
+
+// ── backup ──────────────────────────────────────────────────────────────
+
+/// The backup list, where it goes, and, once started, how far it got. One
+/// screen for all three, so the list being copied stays in view.
+fn backup(app: &Disktree, cx: &Context<'_, Disktree>) -> Div {
+    let theme = cx.omarchy().clone();
+    let plan = app.backup_plan();
+    let items: Vec<Target> = app.backup_marks.items().to_vec();
+    let running = app.backup_run.is_some();
+
+    let mut list = div()
+        .id("backup-list")
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_w_0()
+        .overflow_y_scroll()
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.inset);
+    if items.is_empty() {
+        list = list.child(
+            div()
+                .p(space::XXL)
+                .text_color(theme.secondary)
+                .child(crate::i18n::t("Nothing is left marked for backup.")),
+        );
+    }
+    for (index, item) in items.iter().take(LIST_LIMIT).enumerate() {
+        let covered = plan.covered.iter().any(|inner| inner.path == item.path);
+        let blocked = plan
+            .blocked
+            .iter()
+            .find(|blocked| blocked.path == item.path)
+            .map(|blocked| blocked.reason.clone());
+        list = list.child(mark_row(
+            MarkKind::Backup,
+            index,
+            item,
+            covered,
+            blocked,
+            app,
+            &theme,
+            cx,
+        ));
+    }
+
+    let mut panel = div()
+        .flex()
+        .flex_col()
+        .gap(space::XL)
+        .w(size::REVIEW_SUMMARY)
+        .flex_shrink_0()
+        .p(space::LG)
+        .border_1()
+        .border_color(theme.border)
+        .bg(theme.surface)
+        .child(backup_destination(app, &theme, cx))
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap(space::SM)
+                .child(widgets::section(crate::i18n::t("Totals"), cx))
+                .child(widgets::row(
+                    crate::i18n::t("Marked"),
+                    format!("{}", app.backup_marks.len()),
+                    cx,
+                ))
+                .child(widgets::row(
+                    crate::i18n::t("Copied"),
+                    format!("{}", plan.targets.len()),
+                    cx,
+                ))
+                .child(widgets::row(
+                    crate::i18n::t("Nested, go with a parent"),
+                    format!("{}", plan.covered.len()),
+                    cx,
+                ))
+                .child(widgets::row(
+                    crate::i18n::t("Kept back"),
+                    format!("{}", plan.blocked.len()),
+                    cx,
+                ))
+                .child(widgets::row(
+                    crate::i18n::t("Size to copy"),
+                    human_bytes(plan.bytes()),
+                    cx,
+                )),
+        );
+    if running || app.backup_done.is_some() {
+        let (copied, total) = app.backup_bytes;
+        panel = panel.child(widgets::meter_row(
+            crate::i18n::t("copying"),
+            crate::i18n::tf(
+                "{0} of {1} copied",
+                &[&human_bytes(copied), &human_bytes(total)],
+            ),
+            if total == 0 {
+                1.0
+            } else {
+                (copied as f32 / total as f32).min(1.0)
+            },
+            theme.success,
+            cx,
+        ));
+    }
+    if let Some(summary) = &app.backup_done {
+        panel = panel.child(backup_outcome(app, summary, &theme, cx));
+    }
+
+    let (key, action) = if running {
+        ("esc", crate::i18n::t("stop after the current file"))
+    } else if app.backup_done.is_some() {
+        ("enter", crate::i18n::t("continue"))
+    } else {
+        ("enter", crate::i18n::t("copy to backup"))
+    };
+    div()
+        .flex()
+        .flex_col()
+        .flex_1()
+        .min_h_0()
+        .child(screen_header(
+            crate::i18n::t("Backup"),
+            &crate::i18n::tf(
+                "{0} marked · {1} to copy",
+                &[&app.backup_marks.len(), &human_bytes(plan.bytes())],
+            ),
+            &theme,
+            cx,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap(space::LG)
+                .p(space::LG)
+                .flex_1()
+                .min_h_0()
+                .child(list)
+                .child(
+                    panel
+                        .child(div().flex_1())
+                        .children(notice_line(app, &theme, cx))
+                        .child(backup_controls(app, &plan, cx)),
+                ),
+        )
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .items_center()
+                .gap(space::LG)
+                .px(space::LG)
+                .py(space::SM)
+                .border_t_1()
+                .border_color(theme.divider())
+                .child(widgets::hint(key, action, cx))
+                .when(!running && app.backup_done.is_none(), |this| {
+                    this.child(widgets::hint(
+                        "ctrl-v",
+                        crate::i18n::t("paste a path"),
+                        cx,
+                    ))
+                    .child(widgets::hint(
+                        "esc",
+                        crate::i18n::t("back"),
+                        cx,
+                    ))
+                }),
+        )
+}
+
+/// The destination field: it has the keyboard on this screen, so it is
+/// drawn focused. The picker fills it in too.
+fn backup_destination(
+    app: &Disktree,
+    theme: &Theme,
+    cx: &Context<'_, Disktree>,
+) -> Div {
+    let field = div()
+        .flex()
+        .flex_row()
+        .items_center()
+        .gap(space::SM)
+        .px(space::SM)
+        .py(space::XS)
+        .min_w_0()
+        .border_1()
+        .border_color(theme.accent)
+        .bg(theme.normal_fill())
+        .child(
+            gpui_omarchy::icon(gpui_omarchy::IconName::FolderOpen)
+                .size(icon::SM)
+                .text_color(theme.secondary),
+        )
+        .child(if app.backup_destination.is_empty() {
+            div()
+                .min_w_0()
+                .text_color(theme.secondary.opacity(0.7))
+                .child(crate::i18n::t("Type or paste a folder or disk"))
+        } else {
+            div()
+                .min_w_0()
+                .text_color(theme.bright)
+                .child(app.backup_destination.clone())
+        });
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::SM)
+        .child(widgets::section(crate::i18n::t("Destination"), cx))
+        .child(field)
+        .child(
+            div().flex().flex_row().justify_end().child(
+                button(
+                    "choose-destination",
+                    crate::i18n::t("Choose…"),
+                    ButtonVariant::Secondary,
+                    cx,
+                )
+                .disabled(app.backup_run.is_some())
+                .on_click(cx.listener(|_, _, _, cx| {
+                    Disktree::choose_backup_destination(cx);
+                })),
+            ),
+        )
+        .child(
+            div()
+                .text_size(text::CAPTION)
+                .text_color(theme.secondary)
+                .child(crate::i18n::t(
+                    "Nothing there is overwritten: a name already taken gets a number, like notes (2).txt.",
+                )),
+        )
+}
+
+/// What the finished backup did: the counts, then what was renamed and
+/// what could not be copied.
+fn backup_outcome(
+    app: &Disktree,
+    summary: &disktree_core::backup::BackupSummary,
+    theme: &Theme,
+    cx: &Context<'_, Disktree>,
+) -> Div {
+    let mut details = div().flex().flex_col().gap(space::XXS);
+    for item in app.backup_log.iter().take(40) {
+        let (text, color) = match (&item.copy, item.errors.first()) {
+            (_, Some(error)) => (
+                crate::i18n::tf(
+                    "{0}: {1} ({2} problems)",
+                    &[&short_name(&item.source), error, &item.errors.len()],
+                ),
+                theme.danger,
+            ),
+            (Some(copy), None) if item.renamed => (
+                crate::i18n::tf(
+                    "{0} copied as {1}",
+                    &[&short_name(&item.source), &short_name(copy)],
+                ),
+                theme.warning,
+            ),
+            _ => continue,
+        };
+        details = details.child(
+            div().text_size(text::CAPTION).text_color(color).child(text),
+        );
+    }
+    div()
+        .flex()
+        .flex_col()
+        .gap(space::SM)
+        .child(widgets::section(
+            if summary.cancelled {
+                crate::i18n::t("Backup stopped")
+            } else {
+                crate::i18n::t("Backup finished")
+            },
+            cx,
+        ))
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap(space::XL)
+                .child(widgets::stat_colored(
+                    crate::i18n::t("copied"),
+                    format!("{}", summary.copied),
+                    theme.success,
+                    cx,
+                ))
+                .child(widgets::stat_colored(
+                    crate::i18n::t("renamed"),
+                    format!("{}", summary.renamed),
+                    if summary.renamed > 0 {
+                        theme.warning
+                    } else {
+                        theme.secondary
+                    },
+                    cx,
+                ))
+                .child(widgets::stat_colored(
+                    crate::i18n::t("failed"),
+                    format!("{}", summary.failed),
+                    if summary.failed > 0 {
+                        theme.danger
+                    } else {
+                        theme.secondary
+                    },
+                    cx,
+                )),
+        )
+        .child(details)
+}
+
+/// Back, and the screen's one action, which follows the run: copy, stop,
+/// or acknowledge.
+fn backup_controls(
+    app: &Disktree,
+    plan: &disktree_core::removal::Plan,
+    cx: &Context<'_, Disktree>,
+) -> Div {
+    let action = if app.backup_run.is_some() {
+        button(
+            "stop-backup",
+            crate::i18n::t("Stop"),
+            ButtonVariant::Secondary,
+            cx,
+        )
+        .on_click(cx.listener(|this, _, _, cx| {
+            if let Some(run) = &this.backup_run {
+                run.cancel();
+            }
+            cx.notify();
+        }))
+    } else if app.backup_done.is_some() {
+        button(
+            "backup-done",
+            crate::i18n::t("Done"),
+            ButtonVariant::Primary,
+            cx,
+        )
+        .on_click(cx.listener(|this, _, window, cx| {
+            this.finish_backup();
+            cx.notify();
+            window.focus(&this.focus, cx);
+        }))
+    } else {
+        button(
+            "copy-to-backup",
+            crate::i18n::tf("Copy {0} to backup", &[&plan.targets.len()]),
+            ButtonVariant::Primary,
+            cx,
+        )
+        .disabled(plan.is_empty() || app.backup_destination.trim().is_empty())
+        .on_click(cx.listener(|this, _, window, cx| {
+            this.begin_backup(cx);
+            window.focus(&this.focus, cx);
+        }))
+    };
+    div()
+        .flex()
+        .flex_row()
+        .justify_end()
+        .gap(space::SM)
+        .when(
+            app.backup_run.is_none() && app.backup_done.is_none(),
+            |this| {
+                this.child(
+                    button(
+                        "backup-back",
+                        crate::i18n::t("Back"),
+                        ButtonVariant::Secondary,
+                        cx,
+                    )
+                    .on_click(cx.listener(
+                        |this, _, window, cx| {
+                            this.screen = Screen::Explore;
+                            cx.notify();
+                            window.focus(&this.focus, cx);
+                        },
+                    )),
+                )
+            },
+        )
+        .child(action)
 }
 
 // ── shared ──────────────────────────────────────────────────────────────
@@ -3864,6 +4371,13 @@ fn help_overlay(app: &Disktree, cx: &gpui_kit::App) -> Div {
             ),
         ),
         ("c", crate::i18n::t("Review the marked list")),
+        ("b", crate::i18n::t("Mark or unmark the tile for backup")),
+        (
+            "shift-b",
+            crate::i18n::t(
+                "Review the backup list and copy it to a folder or disk",
+            ),
+        ),
         (
             "t",
             crate::i18n::t("Size, files or age: what areas and colours say"),
@@ -3904,6 +4418,18 @@ fn help_overlay(app: &Disktree, cx: &gpui_kit::App) -> Div {
         ),
         ("", crate::i18n::t("enter commits \u{00b7} esc goes back")),
         ("", crate::i18n::t("A permanent deletion always asks first")),
+        (
+            crate::i18n::t("Backup screen"),
+            crate::i18n::t(
+                "type or paste the destination · enter copies · esc goes back",
+            ),
+        ),
+        (
+            "",
+            crate::i18n::t(
+                "A copy never overwrites: a taken name gets a number",
+            ),
+        ),
     ];
 
     let mut keys = div().flex().flex_col().gap(space::SM);

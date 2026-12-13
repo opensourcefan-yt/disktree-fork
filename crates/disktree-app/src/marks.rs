@@ -1,4 +1,4 @@
-//! The set of paths marked for removal.
+//! The sets of paths marked for removal and for backup.
 //!
 //! Marks are keyed by absolute path, not by tree position: the tree is
 //! re-scanned after a removal, and a mark must survive that (or be reported as
@@ -46,6 +46,15 @@ impl Marks {
             self.items.push(target);
             true
         }
+    }
+
+    /// The marked directory `path` is inside, if any; never `path` itself.
+    pub fn ancestor(&self, path: &Path) -> Option<PathBuf> {
+        self.items
+            .iter()
+            .filter(|item| item.path != path && path.starts_with(&item.path))
+            .map(|item| item.path.clone())
+            .min_by_key(|ancestor| ancestor.as_os_str().len())
     }
 
     pub fn remove(&mut self, path: &Path) {

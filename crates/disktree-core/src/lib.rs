@@ -1,11 +1,12 @@
-//! `disktree-core`: scanning, layout, space accounting and deletion, with no
-//! UI dependency.
+//! `disktree-core`: scanning, layout, space accounting, deletion and backup,
+//! with no UI dependency.
 //!
 //! The split exists so the parts that must be *correct* — size accounting,
 //! hardlink de-duplication, aspect-ratio layout, and what may be deleted — can
 //! be built and tested without GPUI, a display, or a GPU.
 
 pub mod access;
+pub mod backup;
 pub mod classify;
 pub mod export;
 pub mod filter;

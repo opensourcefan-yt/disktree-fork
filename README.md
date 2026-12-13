@@ -26,12 +26,16 @@ itself a fork of [`tobi/disktree`](https://github.com/tobi/disktree), and adds:
   `disktree.it.i18n.txt` and the German `disktree.de.i18n.txt` inherited
   from SteMoeller. The app starts in the system language when a file for it
   exists, and the language picker in the footer switches between them.
-- **Mark for backup** *(planned)*: mark files and directories for backup, next
-  to *Mark for removal*, and copy them to a chosen path or disk from the review
-  screen, under the same safety rules as removal.
+- **Mark for backup**: `b` marks files and directories for backup, next to
+  *Mark for removal*, and `shift-b` opens the backup screen, where **Copy to
+  backup** copies them to a folder or disk you choose. What the removal rules
+  refuse is never copied, the destination is checked before anything starts,
+  and nothing at the destination is ever overwritten: a name already there
+  gets a number (`notes (2).txt`, `photos (2)`). See
+  [Backing up](#backing-up).
 
 The removal safety rules (see [What it refuses to do](#what-it-refuses-to-do))
-are unchanged. The release downloads and AUR packages mentioned below belong to
+are unchanged: `removal.rs` is untouched, and the backup reuses them. The release downloads and AUR packages mentioned below belong to
 the upstream project and do not include the Italian file; to get it, build this
 fork from source.
 
@@ -281,6 +285,36 @@ there, then choose:
 When it finishes, disktree scans again so the numbers on screen match the disk,
 and shows how much free space was actually gained.
 
+### Backing up
+
+`b` (or **Backup** in the panel) marks the tile for backup, a second list
+beside the removal marks: a tile marked for backup takes the success colour,
+green, with everything inside it. The same path may be on both lists — back it
+up, then remove it. `shift-b` (or **Copy … to backup…** in the panel, or `b`
+on the review screen) opens the backup screen:
+
+- type or paste (`ctrl-v`) the destination folder, or **Choose…** it with the
+  system picker; `~` stands for your home directory, and a mounted disk such as
+  `/run/media/you/disk` is a fine destination;
+- `enter` or **Copy to backup** checks the destination and copies on a
+  background thread, with progress; `esc` stops after the current file;
+- the summary says how many paths were copied, how many were renamed and what
+  failed. What was copied leaves the list; what failed or was kept back stays
+  marked.
+
+Marked paths are judged by the removal rules (`removal::plan`), so the
+filesystem root, the scanned root, your home directory, system trees, mount
+points, paths outside the scanned root and paths reached through a link are
+kept back and never copied. The destination must exist, be a writable folder
+with room for what is marked, and must not be the filesystem root, your home
+directory itself (a folder inside it is fine), a system tree, or inside
+something being copied; a link is judged by where it leads. Links inside a
+copied directory are copied as links, never followed (on Windows they are
+skipped and reported), and files keep their permissions and modification
+time. A name already taken at the destination gets the next free number —
+`notes (2).txt`, `notes (3).txt`, `photos (2)` — and every entry is created
+exclusively, so nothing there is ever overwritten.
+
 ## Keys
 
 | key | does |
@@ -299,6 +333,8 @@ and shows how much free space was actually gained.
 | `ctrl =` `ctrl -` `ctrl 0` (`⌘` on macOS) | interface zoom |
 | `/` | filter by name: only matches keep their colour; `enter` shows only them, `esc` clears |
 | `c` | review the marked list |
+| `b` | mark or unmark the tile for backup |
+| `shift-b` | the backup screen: choose a destination and copy |
 | `t` | size, files or age: what areas and colours say |
 | `d` | disk usage or apparent size |
 | `i` | include or skip hidden entries |
@@ -317,8 +353,10 @@ rescan, ⌘[ and ⌘] for back and forward, and ⌘Q, ⌘H and ⌘W (closing the
 window quits); other ⌘ chords are left to the system. On Linux and Windows
 the same work with ctrl, with F5 to rescan too.
 
-On the review screen: `m` trash, `p` permanent, `!` unmark all, `enter`
-commits, `esc` goes back. Or hand the list on instead of acting on it: `s`
+On the review screen: `m` trash, `p` permanent, `!` unmark all, `b` the
+backup screen, `enter` commits, `esc` goes back. On the backup screen the
+keyboard types the destination: `ctrl-v` pastes, `⌫` deletes, `enter` copies,
+`esc` goes back (or stops a copy in progress). Or hand the list on instead of acting on it: `s`
 saves it as a text file, one path per line, and `a` copies a prompt for a
 coding agent: free the space by removing what you picked, checking each path
 first (git work that exists nowhere else, a tool's own clean command) and
@@ -470,7 +508,7 @@ gone while their neighbours are not.
 
 | path | what lives there |
 | --- | --- |
-| `crates/disktree-core` | scanning, the tree, the squarified layout, free space and removal — no UI |
+| `crates/disktree-core` | scanning, the tree, the squarified layout, free space, removal and backup (`backup.rs`) — no UI |
 | `crates/disktree-app/src/state.rs` | every action the interface can take, and the key map |
 | `crates/disktree-app/src/views.rs` | the screens |
 | `crates/disktree-app/src/treemap_view.rs` | painting the mosaic and its labels |

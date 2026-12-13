@@ -2058,3 +2058,189 @@ fn the_power_menu_offers_only_what_the_cpus_can_tell_apart(
     draw(cx);
     assert!(read(&view, cx, |app| app.power_menu.is_none()));
 }
+
+/// The crumbs of a top-level entry of the fixture, by name.
+fn top_level(app: &Disktree, name: &str) -> Vec<usize> {
+    child_crumbs(app, &[], name)
+}
+
+fn backup_target(path: PathBuf) -> disktree_core::removal::Target {
+    disktree_core::removal::Target {
+        is_dir: path.is_dir(),
+        path,
+        bytes: 1,
+        hidden: false,
+    }
+}
+
+/// Drive the backup's poll until it reports a summary.
+fn finish_backup(view: &Entity<Disktree>, cx: &mut Window) {
+    let epoch = read(view, cx, |app| app.run_epoch);
+    let mut finished = false;
+    for _ in 0..400 {
+        std::thread::sleep(std::time::Duration::from_millis(5));
+        finished = update(view, cx, |app, cx| {
+            app.poll_backup_once(epoch, cx);
+            app.backup_done.is_some()
+        });
+        if finished {
+            break;
+        }
+    }
+    assert!(finished, "the backup finished");
+    draw(cx);
+}
+
+/// `b` is a second list beside the removal marks, drawn apart from them.
+#[gpui_kit::test]
+fn b_marks_for_backup_apart_from_removal(cx: &mut TestAppContext) {
+    cx.update(gpui_omarchy::init);
+    let temp = fixture();
+    let (view, cx) = view_over(temp.path(), cx);
+    draw(cx);
+
+    press(cx, "b");
+    let (backup, marks) =
+        read(&view, cx, |app| (app.backup_marks.len(), app.marks.len()));
+    assert_eq!((backup, marks), (1, 0), "only the backup list");
+    let mosaic = update(&view, cx, |app, _| app.prepare());
+    assert!(
+        mosaic.tiles.iter().any(|tile| tile.backup && !tile.marked),
+        "the tile is drawn as marked for backup"
+    );
+
+    // Both lists may hold the same path: back it up, then remove it.
+    press(cx, "space");
+    assert_eq!(read(&view, cx, |app| app.marks.len()), 1);
+    press(cx, "b");
+    assert!(read(&view, cx, |app| app.backup_marks.is_empty()));
+    assert_eq!(read(&view, cx, |app| app.marks.len()), 1, "kept");
+
+    // Shift-b with nothing marked for backup stays on the treemap.
+    press(cx, "shift-b");
+    assert_eq!(read(&view, cx, |app| app.screen), Screen::Explore);
+    assert!(read(&view, cx, |app| app.notice.is_some()));
+}
+
+/// The whole flow: mark, review, type a destination, copy. A name already
+/// at the destination gets a number, and what the guards refuse stays.
+#[gpui_kit::test]
+fn copy_to_backup_renames_on_collision_and_keeps_blocked_paths(
+    cx: &mut TestAppContext,
+) {
+    cx.update(gpui_omarchy::init);
+    let temp = fixture();
+    let destination = tempfile::TempDir::new().expect("tempdir");
+    std::fs::create_dir(destination.path().join("junk")).expect("mkdir");
+    std::fs::write(destination.path().join("junk/mine.txt"), "mine")
+        .expect("write");
+    let (view, cx) = view_over(temp.path(), cx);
+    draw(cx);
+
+    update(&view, cx, |app, cx| {
+        let junk = top_level(app, "junk");
+        app.select(Some(junk.clone()), cx);
+        app.toggle_backup_mark(&junk, cx);
+        // The scanned root itself: refused by the removal guards.
+        app.backup_marks
+            .toggle(backup_target(temp.path().to_path_buf()));
+    });
+    let plan = read(&view, cx, Disktree::backup_plan);
+    assert_eq!(plan.targets.len(), 1, "{plan:?}");
+    assert_eq!(plan.blocked.len(), 1, "the root is kept back");
+
+    press(cx, "shift-b");
+    assert_eq!(read(&view, cx, |app| app.screen), Screen::Backup);
+
+    // The field has the keyboard: letters type, backspace takes them back.
+    press(cx, "x");
+    press(cx, "y");
+    press(cx, "backspace");
+    assert_eq!(read(&view, cx, |app| app.backup_destination.clone()), "x");
+    press(cx, "backspace");
+
+    update(&view, cx, |app, cx| {
+        app.backup_destination = destination.path().display().to_string();
+        cx.notify();
+    });
+    draw(cx);
+    press(cx, "enter");
+    assert!(read(&view, cx, |app| app.backup_run.is_some()), "copying");
+    finish_backup(&view, cx);
+
+    let summary =
+        read(&view, cx, |app| app.backup_done.clone()).expect("a summary");
+    assert_eq!(summary.copied, 1, "{summary:?}");
+    assert_eq!(summary.renamed, 1, "{summary:?}");
+    assert_eq!(summary.failed, 0, "{summary:?}");
+    let copy = destination.path().join("junk (2)");
+    assert!(copy.join("blob.bin").exists());
+    assert!(copy.join("deeper/more.bin").exists());
+    assert_eq!(
+        std::fs::read_to_string(destination.path().join("junk/mine.txt"))
+            .expect("kept"),
+        "mine",
+        "nothing already there is overwritten"
+    );
+    assert!(!destination.path().join("junk/blob.bin").exists());
+    assert_eq!(
+        std::fs::read_dir(destination.path()).expect("dir").count(),
+        2,
+        "the refused root was not copied"
+    );
+    assert!(
+        temp.path().join("junk/blob.bin").exists(),
+        "the source stays"
+    );
+
+    // What was copied leaves the list; what was refused stays marked.
+    let left = read(&view, cx, |app| app.backup_marks.items().to_vec());
+    assert_eq!(left.len(), 1);
+    assert_eq!(left[0].path, temp.path());
+
+    press(cx, "enter");
+    assert_eq!(read(&view, cx, |app| app.screen), Screen::Explore);
+    assert!(read(&view, cx, |app| app.backup_done.is_none()));
+}
+
+/// A destination inside what is being copied, or none at all, is refused
+/// before anything starts.
+#[gpui_kit::test]
+fn an_unsafe_backup_destination_is_refused(cx: &mut TestAppContext) {
+    cx.update(gpui_omarchy::init);
+    let temp = fixture();
+    let (view, cx) = view_over(temp.path(), cx);
+    draw(cx);
+    update(&view, cx, |app, cx| {
+        let junk = top_level(app, "junk");
+        app.toggle_backup_mark(&junk, cx);
+    });
+    press(cx, "shift-b");
+
+    for destination in [
+        String::new(),
+        temp.path().join("junk/deeper").display().to_string(),
+        temp.path().join("missing").display().to_string(),
+    ] {
+        update(&view, cx, |app, cx| {
+            app.notice = None;
+            app.backup_destination = destination;
+            cx.notify();
+        });
+        press(cx, "enter");
+        let (running, notice) = read(&view, cx, |app| {
+            (app.backup_run.is_some(), app.notice.clone())
+        });
+        assert!(!running, "nothing started");
+        assert!(notice.is_some(), "it says why");
+    }
+    assert_eq!(
+        std::fs::read_dir(temp.path().join("junk/deeper"))
+            .expect("dir")
+            .count(),
+        1,
+        "nothing was copied into the source"
+    );
+    press(cx, "escape");
+    assert_eq!(read(&view, cx, |app| app.screen), Screen::Explore);
+}

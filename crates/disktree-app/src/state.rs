@@ -11,6 +11,9 @@ use std::sync::Arc;
 use std::time::{Duration, Instant};
 
 use disktree_core::access::file_table_readable;
+use disktree_core::backup::{
+    BackupEvent, BackupHandle, BackupSummary, CopiedItem, Refusal,
+};
 use disktree_core::filter::{Keep, Matches, filter};
 use disktree_core::insights::{Candidate, worth_a_look};
 use disktree_core::removal::{
@@ -114,6 +117,16 @@ pub enum Screen {
     Running,
     /// The removal finished; show what happened.
     Done,
+    /// The paths marked for backup: choose where, copy, and see what
+    /// happened. Nothing on this screen removes anything.
+    Backup,
+}
+
+/// Which list a mark goes on.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum MarkKind {
+    Trash,
+    Backup,
 }
 
 /// The treemap view transform: `screen = (base - origin) * scale`.
@@ -312,6 +325,51 @@ pub struct History {
 /// through, and small enough that pruning after a scan costs nothing.
 const HISTORY_DEPTH: usize = 100;
 
+/// Why a backup destination was refused, in the interface language.
+pub fn refusal_text(refusal: &Refusal) -> String {
+    use disktree_core::size::human_bytes;
+    match refusal {
+        Refusal::NotAbsolute => crate::i18n::t(
+            "type the full path of the backup folder, or choose one",
+        )
+        .into(),
+        Refusal::Missing => {
+            crate::i18n::t("the backup folder does not exist").into()
+        }
+        Refusal::NotDirectory => {
+            crate::i18n::t("the backup destination is not a folder").into()
+        }
+        Refusal::FilesystemRoot => crate::i18n::t(
+            "the filesystem root is not a backup destination",
+        )
+        .into(),
+        Refusal::Home => crate::i18n::t(
+            "the home directory itself is not a backup destination; choose a folder inside it",
+        )
+        .into(),
+        Refusal::ContainsHome => crate::i18n::t(
+            "the backup destination contains the home directory",
+        )
+        .into(),
+        Refusal::System(tree) => crate::i18n::tf(
+            "{0} belongs to the system; choose another folder",
+            &[tree],
+        ),
+        Refusal::InsideSource(path) => crate::i18n::tf(
+            "the backup folder is inside {0}, which is being backed up",
+            &[&path.display()],
+        ),
+        Refusal::NotWritable(error) => crate::i18n::tf(
+            "cannot write to the backup folder: {0}",
+            &[error],
+        ),
+        Refusal::NoSpace { needed, available } => crate::i18n::tf(
+            "not enough space: {0} to copy, {1} free",
+            &[&human_bytes(*needed), &human_bytes(*available)],
+        ),
+    }
+}
+
 /// Result of the removal run, summarised for the final screen.
 #[derive(Clone, Debug, Default)]
 pub struct RunSummary {
@@ -368,6 +426,17 @@ pub struct Disktree {
     pub treemap_size: Rc<Cell<Size<Pixels>>>,
 
     pub marks: Marks,
+    /// Paths marked for backup: a second list beside the removal marks, by
+    /// the same rules. A backup only reads them.
+    pub backup_marks: Marks,
+    /// Where "Copy to backup" copies to, as typed, pasted or picked.
+    pub backup_destination: String,
+    pub backup_run: Option<BackupHandle>,
+    /// Bytes copied so far, and the bytes the backup set out to copy.
+    pub backup_bytes: (u64, u64),
+    pub backup_log: Vec<CopiedItem>,
+    /// The finished backup, shown until it is acknowledged.
+    pub backup_done: Option<BackupSummary>,
     pub removal_mode: RemovalMode,
     pub trash_backend: TrashBackend,
     /// The permanent-deletion alert dialog is open. Trash needs no dialog: it
@@ -508,6 +577,12 @@ impl Disktree {
             treemap_origin: Rc::new(Cell::new(Point::new(px(0.), px(0.)))),
             treemap_size: Rc::new(Cell::new(size(px(0.), px(0.)))),
             marks: Marks::default(),
+            backup_marks: Marks::default(),
+            backup_destination: String::new(),
+            backup_run: None,
+            backup_bytes: (0, 0),
+            backup_log: Vec::new(),
+            backup_done: None,
             // Reversible by default whenever this machine has a trash: the
             // permanent path stays one choice away, behind a dialog.
             removal_mode: if trash_backend.is_available() {
@@ -599,6 +674,8 @@ impl Disktree {
         }
         app.scan_epoch += 1;
         app.marks.refresh(&app.root_path, &tree, app.options.metric);
+        app.backup_marks
+            .refresh(&app.root_path, &tree, app.options.metric);
         app.tree = Some(Arc::new(tree));
         app.cache = None;
         app.refresh_insights();
@@ -1015,6 +1092,7 @@ impl Disktree {
                 }
                 let metric = self.options.metric;
                 self.marks.refresh(&self.root_path, &node, metric);
+                self.backup_marks.refresh(&self.root_path, &node, metric);
                 discard(self.tree.replace(Arc::new(node)));
                 self.cache = None;
                 self.refresh_insights();
@@ -1674,30 +1752,65 @@ impl Disktree {
     }
 
     /// Mark or unmark the current selection.
-    pub fn toggle_mark_selected(&mut self, cx: &mut Context<'_, Self>) {
+    pub fn toggle_mark_selected(
+        &mut self,
+        kind: MarkKind,
+        cx: &mut Context<'_, Self>,
+    ) {
         let Some(crumbs) = self.selected.clone() else {
             return;
         };
         if crumbs.is_empty() {
-            self.notice = Some((
-                "the scanned root cannot be removed; open a directory first"
-                    .into(),
-                Status::Warning,
-            ));
+            let message = match kind {
+                MarkKind::Trash => {
+                    "the scanned root cannot be removed; open a directory first"
+                }
+                MarkKind::Backup => crate::i18n::t(
+                    "the scanned root cannot be backed up as a whole; open a directory first",
+                ),
+            };
+            self.notice = Some((message.into(), Status::Warning));
             cx.notify();
             return;
         }
-        self.toggle_mark(&crumbs, cx);
+        self.toggle_mark_in(kind, &crumbs, cx);
     }
 
-    /// Mark or unmark the node at `crumbs`.
-    ///
-    /// A mark covers everything beneath it, since removing a directory takes
-    /// its contents with it: marking a directory absorbs the marks already
-    /// inside it, and a path inside a marked directory cannot be marked or
-    /// kept on its own — it says which mark it goes with instead.
+    /// Mark or unmark the node at `crumbs` for removal.
     pub fn toggle_mark(
         &mut self,
+        crumbs: &[usize],
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.toggle_mark_in(MarkKind::Trash, crumbs, cx);
+    }
+
+    /// Mark or unmark the node at `crumbs` for backup.
+    pub fn toggle_backup_mark(
+        &mut self,
+        crumbs: &[usize],
+        cx: &mut Context<'_, Self>,
+    ) {
+        self.toggle_mark_in(MarkKind::Backup, crumbs, cx);
+    }
+
+    const fn marks_of(&mut self, kind: MarkKind) -> &mut Marks {
+        match kind {
+            MarkKind::Trash => &mut self.marks,
+            MarkKind::Backup => &mut self.backup_marks,
+        }
+    }
+
+    /// Mark or unmark the node at `crumbs` on the `kind` list.
+    ///
+    /// A mark covers everything beneath it, since removing (or copying) a
+    /// directory takes its contents with it: marking a directory absorbs the
+    /// marks already inside it, and a path inside a marked directory cannot
+    /// be marked or kept on its own — it says which mark it goes with
+    /// instead.
+    fn toggle_mark_in(
+        &mut self,
+        kind: MarkKind,
         crumbs: &[usize],
         cx: &mut Context<'_, Self>,
     ) {
@@ -1705,15 +1818,17 @@ impl Disktree {
             return;
         };
         self.notice = None;
-        if !self.marks.contains(&target.path)
-            && let Some(ancestor) = self.marked_ancestor(&target.path)
+        let home = self.home.clone();
+        let marks = self.marks_of(kind);
+        if !marks.contains(&target.path)
+            && let Some(ancestor) = marks.ancestor(&target.path)
         {
             self.notice = Some((
                 crate::i18n::tf(
                     "{0} goes with the marked {1}; unmark that to keep it",
                     &[
-                        &display_path(&target.path, self.home.as_deref()),
-                        &display_path(&ancestor, self.home.as_deref()),
+                        &display_path(&target.path, home.as_deref()),
+                        &display_path(&ancestor, home.as_deref()),
                     ],
                 ),
                 Status::Warning,
@@ -1722,10 +1837,8 @@ impl Disktree {
             return;
         }
         let path = target.path.clone();
-        if self.marks.toggle(target) {
-            self.space_baseline = self.space_baseline.or(self.space);
-            let inside: Vec<PathBuf> = self
-                .marks
+        if marks.toggle(target) {
+            let inside: Vec<PathBuf> = marks
                 .items()
                 .iter()
                 .filter(|item| {
@@ -1734,14 +1847,17 @@ impl Disktree {
                 .map(|item| item.path.clone())
                 .collect();
             for inner in &inside {
-                self.marks.remove(inner);
+                marks.remove(inner);
+            }
+            if kind == MarkKind::Trash {
+                self.space_baseline = self.space_baseline.or(self.space);
             }
             if !inside.is_empty() {
                 self.notice = Some((
                     crate::i18n::tf(
                         "{0} now covers {1} mark{2} inside it",
                         &[
-                            &display_path(&path, self.home.as_deref()),
+                            &display_path(&path, home.as_deref()),
                             &inside.len(),
                             &if inside.len() == 1 { "" } else { "s" },
                         ],
@@ -1755,12 +1871,7 @@ impl Disktree {
 
     /// The marked directory `path` is inside, if any; never `path` itself.
     pub fn marked_ancestor(&self, path: &Path) -> Option<PathBuf> {
-        self.marks
-            .items()
-            .iter()
-            .filter(|item| item.path != path && path.starts_with(&item.path))
-            .map(|item| item.path.clone())
-            .min_by_key(|ancestor| ancestor.as_os_str().len())
+        self.marks.ancestor(path)
     }
 
     pub fn target_at(&self, crumbs: &[usize]) -> Option<Target> {
@@ -1790,6 +1901,17 @@ impl Disktree {
         plan(self.marks.items(), &self.root_path)
     }
 
+    /// The backup's plan: judged by the removal guards, so what they refuse
+    /// is kept back here too.
+    pub fn backup_plan(&self) -> Plan {
+        plan(self.backup_marks.items(), &self.root_path)
+    }
+
+    pub fn unmark_backup(&mut self, path: &Path, cx: &mut Context<'_, Self>) {
+        self.backup_marks.remove(path);
+        cx.notify();
+    }
+
     // ── layout and hit-testing ──────────────────────────────────────────
 
     /// Resolve everything the mosaic needs for this frame.
@@ -1805,12 +1927,20 @@ impl Disktree {
 
         // Marks are paths; the mosaic thinks in crumbs. Resolve once per frame
         // rather than building a path for every tile.
-        let mut marked: FxHashSet<Vec<usize>> = FxHashSet::default();
-        for item in self.marks.items() {
-            if let Some(crumbs) = self.crumbs_for_path(&item.path) {
-                marked.insert(crumbs);
-            }
-        }
+        let crumbs_of = |marks: &Marks| -> FxHashSet<Vec<usize>> {
+            marks
+                .items()
+                .iter()
+                .filter_map(|item| self.crumbs_for_path(&item.path))
+                .collect()
+        };
+        let marked = crumbs_of(&self.marks);
+        let backup = crumbs_of(&self.backup_marks);
+        let inside = |set: &FxHashSet<Vec<usize>>, crumbs: &[usize]| {
+            !set.is_empty()
+                && (1..crumbs.len())
+                    .any(|length| set.contains(&crumbs[..length]))
+        };
 
         let Some(tiles) = self.layout().map(<[Tile]>::to_vec) else {
             return Mosaic {
@@ -1865,9 +1995,7 @@ impl Disktree {
             let is_marked = marked.contains(crumbs);
             // Everything inside a marked directory goes with it, so it is
             // drawn marked too.
-            let is_covered = !marked.is_empty()
-                && (1..crumbs.len())
-                    .any(|length| marked.contains(&crumbs[..length]));
+            let is_covered = inside(&marked, crumbs);
             decorations.push(TileDeco {
                 rect: self.animated_rect(tile.rect),
                 depth: tile.depth,
@@ -1879,6 +2007,8 @@ impl Disktree {
                 unreadable: node.is_some_and(|n| n.read_error),
                 marked: is_marked,
                 covered: is_covered,
+                backup: backup.contains(crumbs),
+                backup_covered: inside(&backup, crumbs),
                 hovered: hovered.as_deref() == Some(crumbs),
                 selected: selected.as_deref() == Some(crumbs),
             });
@@ -2112,11 +2242,9 @@ impl Disktree {
             disktree_core::tree::aggregate(&mut tree, self.options.metric);
             discard(self.tree.replace(Arc::new(tree)));
             let metric = self.options.metric;
-            self.marks.refresh(
-                &self.root_path,
-                self.tree.as_ref().unwrap(),
-                metric,
-            );
+            let tree = self.tree.as_ref().unwrap();
+            self.marks.refresh(&self.root_path, tree, metric);
+            self.backup_marks.refresh(&self.root_path, tree, metric);
         }
         self.crumbs = self.crumbs_for_path(&directory).unwrap_or_default();
         self.selected = selected.and_then(|path| self.crumbs_for_path(&path));
@@ -2441,6 +2569,216 @@ impl Disktree {
         }
         cx.notify();
         !finished
+    }
+
+    // ── backup ──────────────────────────────────────────────────────────
+
+    /// Show the backup list, if anything is on it.
+    pub fn open_backup(&mut self, cx: &mut Context<'_, Self>) {
+        if self.backup_marks.is_empty() {
+            self.notice = Some((
+                crate::i18n::t(
+                    "mark something for backup first: b marks the selected tile",
+                )
+                .into(),
+                Status::Warning,
+            ));
+        } else {
+            self.notice = None;
+            self.screen = Screen::Backup;
+        }
+        cx.notify();
+    }
+
+    /// The backup screen's keys. The destination field has the keyboard, so
+    /// only Enter, Escape, Backspace and ctrl-v do anything but type.
+    fn on_backup_key(
+        &mut self,
+        key: &str,
+        typed: &str,
+        control: bool,
+        cx: &mut Context<'_, Self>,
+    ) {
+        if let Some(run) = &self.backup_run {
+            if key == "escape" {
+                run.cancel();
+                self.notice = Some((
+                    crate::i18n::t("stopping after the current file").into(),
+                    Status::Warning,
+                ));
+            }
+        } else if self.backup_done.is_some() {
+            if matches!(key, "escape" | "enter") {
+                self.finish_backup();
+            }
+        } else {
+            match key {
+                "escape" => self.screen = Screen::Explore,
+                "enter" => self.begin_backup(cx),
+                "backspace" => {
+                    self.backup_destination.pop();
+                }
+                "v" if control => {
+                    if let Some(text) =
+                        cx.read_from_clipboard().and_then(|item| item.text())
+                    {
+                        self.backup_destination.push_str(text.trim());
+                    }
+                }
+                _ if !control && typed.chars().count() == 1 => {
+                    self.backup_destination.push_str(typed);
+                }
+                _ => {}
+            }
+        }
+        cx.notify();
+    }
+
+    /// Leave the finished backup's summary for the treemap.
+    pub fn finish_backup(&mut self) {
+        self.backup_done = None;
+        self.notice = None;
+        self.screen = Screen::Explore;
+    }
+
+    /// The destination as a path. `~` is how paths are shown here, so it
+    /// is taken back too.
+    pub fn backup_destination_path(&self) -> PathBuf {
+        let text = self.backup_destination.trim();
+        match (text.strip_prefix('~'), &self.home) {
+            (Some(rest), Some(home))
+                if rest.is_empty() || rest.starts_with(['/', '\\']) =>
+            {
+                home.join(rest.trim_start_matches(['/', '\\']))
+            }
+            _ => PathBuf::from(text),
+        }
+    }
+
+    /// Ask for the destination folder with the system's own picker.
+    pub fn choose_backup_destination(cx: &Context<'_, Self>) {
+        let chosen = cx.prompt_for_paths(gpui_kit::PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some(crate::i18n::t("Back up here").into()),
+        });
+        cx.spawn(async move |this, cx| {
+            let Ok(Ok(Some(paths))) = chosen.await else {
+                return;
+            };
+            let Some(path) = paths.into_iter().next() else {
+                return;
+            };
+            let _ = this.update(cx, |this, cx| {
+                this.backup_destination = path.display().to_string();
+                cx.notify();
+            });
+        })
+        .detach();
+    }
+
+    /// "Copy to backup": judge the destination, then copy on a worker.
+    pub fn begin_backup(&mut self, cx: &mut Context<'_, Self>) {
+        let plan = self.backup_plan();
+        if plan.is_empty() {
+            self.notice = Some((
+                crate::i18n::t("nothing marked for backup can be copied")
+                    .into(),
+                Status::Warning,
+            ));
+            cx.notify();
+            return;
+        }
+        let destination = match disktree_core::backup::check_destination(
+            &self.backup_destination_path(),
+            &plan,
+        ) {
+            Ok(destination) => destination,
+            Err(refusal) => {
+                self.notice = Some((refusal_text(&refusal), Status::Warning));
+                cx.notify();
+                return;
+            }
+        };
+        self.notice = None;
+        self.run_epoch += 1;
+        let epoch = self.run_epoch;
+        self.backup_bytes = (0, plan.bytes());
+        self.backup_log.clear();
+        self.backup_run = Some(disktree_core::backup::spawn(plan, destination));
+        Self::poll_backup(epoch, cx);
+        cx.notify();
+    }
+
+    fn poll_backup(epoch: u64, cx: &Context<'_, Self>) {
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(60))
+                    .await;
+                let keep_going = this
+                    .update(cx, |this, cx| this.poll_backup_once(epoch, cx))
+                    .unwrap_or(false);
+                if !keep_going {
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    /// Drain the backup channel once. Returns whether the run should keep
+    /// being polled; the tests drive it directly, like the removal's.
+    pub(crate) fn poll_backup_once(
+        &mut self,
+        epoch: u64,
+        cx: &mut Context<'_, Self>,
+    ) -> bool {
+        if epoch != self.run_epoch {
+            return false;
+        }
+        let Some(run) = &self.backup_run else {
+            return false;
+        };
+        let mut done = None;
+        while let Some(event) = run.poll() {
+            match event {
+                BackupEvent::Start { bytes, .. } => self.backup_bytes.1 = bytes,
+                BackupEvent::Progress { bytes } => self.backup_bytes.0 = bytes,
+                BackupEvent::Item(item) => self.backup_log.push(item),
+                BackupEvent::Done(summary) => done = Some(summary),
+            }
+        }
+        let Some(summary) = done else {
+            cx.notify();
+            return true;
+        };
+        self.backup_bytes.0 = summary.bytes;
+        self.backup_run = None;
+        self.backup_done = Some(summary);
+        // What was copied whole leaves the list, with the marks it covered;
+        // what failed or was kept back stays marked to try again.
+        let copied: Vec<PathBuf> = self
+            .backup_log
+            .iter()
+            .filter(|item| item.copy.is_some() && item.errors.is_empty())
+            .map(|item| item.source.clone())
+            .collect();
+        let gone: Vec<PathBuf> = self
+            .backup_marks
+            .items()
+            .iter()
+            .filter(|mark| {
+                copied.iter().any(|path| mark.path.starts_with(path))
+            })
+            .map(|mark| mark.path.clone())
+            .collect();
+        for path in &gone {
+            self.backup_marks.remove(path);
+        }
+        cx.notify();
+        false
     }
 
     /// Descend to a path found by the search field.
@@ -2814,6 +3152,11 @@ impl Disktree {
             Screen::Explore if alt && key == "right" => self.go_forward(cx),
             Screen::Explore => self.on_explore_key(key, control, shift, cx),
             Screen::Review => self.on_review_key(key, cx),
+            Screen::Backup => {
+                // Some platforms report only `key` for a character.
+                let typed = event.keystroke.key_char.as_deref().unwrap_or(key);
+                self.on_backup_key(key, typed, control, cx);
+            }
             Screen::Running => {
                 if key == "escape"
                     && let Some(run) = &self.run
@@ -2848,6 +3191,7 @@ impl Disktree {
             key,
             "space"
                 | "x"
+                | "b"
                 | "enter"
                 | "tab"
                 | "left"
@@ -2889,8 +3233,10 @@ impl Disktree {
                 }
                 cx.notify();
             }
-            "space" => self.toggle_mark_selected(cx),
-            "x" if !control => self.toggle_mark_selected(cx),
+            "space" => self.toggle_mark_selected(MarkKind::Trash, cx),
+            "x" if !control => self.toggle_mark_selected(MarkKind::Trash, cx),
+            "b" if !control && shift => self.open_backup(cx),
+            "b" if !control => self.toggle_mark_selected(MarkKind::Backup, cx),
             "tab" => self.cycle_sibling(if shift { -1 } else { 1 }, cx),
             "c" if !control => {
                 if self.marks.is_empty() {
@@ -2971,6 +3317,7 @@ impl Disktree {
             }
             "s" => self.save_delete_list(cx),
             "a" => self.copy_agent_prompt(cx),
+            "b" => self.open_backup(cx),
             "?" => {
                 self.show_help = true;
                 cx.notify();

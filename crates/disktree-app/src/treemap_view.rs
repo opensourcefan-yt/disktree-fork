@@ -51,6 +51,10 @@ pub struct TileDeco {
     pub marked: bool,
     /// Inside another marked directory, so it goes with its parent.
     pub covered: bool,
+    /// Marked for backup.
+    pub backup: bool,
+    /// Inside a directory marked for backup, so it is copied with it.
+    pub backup_covered: bool,
     pub hovered: bool,
     pub selected: bool,
 }
@@ -163,6 +167,7 @@ struct Colors {
     selected_border: Hsla,
     marked_border: Hsla,
     marked_label: Hsla,
+    backup_border: Hsla,
     warning: Hsla,
     hatch: Hsla,
     /// Fills per category, then per depth.
@@ -172,6 +177,7 @@ struct Colors {
     /// Fills per age bucket, then per depth.
     age: Vec<[Hsla; DEPTHS]>,
     marked_fill: Hsla,
+    backup_fill: Hsla,
     /// The surface a filtered-out fill steps back toward.
     inset: Hsla,
 }
@@ -211,6 +217,8 @@ impl Colors {
             selected_border: palette::highlight(theme),
             marked_border: theme.danger,
             marked_label: theme.danger,
+            // Green: a backup keeps, where red removes.
+            backup_border: theme.success,
             warning: theme.warning,
             hatch: palette::hatch(theme),
             fill: CATEGORIES
@@ -231,6 +239,7 @@ impl Colors {
                 })
                 .collect(),
             marked_fill: palette::mix(theme.inset, theme.danger, 0.16),
+            backup_fill: palette::mix(theme.inset, theme.success, 0.16),
             inset: theme.inset,
         }
     }
@@ -239,6 +248,9 @@ impl Colors {
         // Marked, or inside something marked: it all goes together.
         if tile.marked || tile.covered {
             return self.marked_fill;
+        }
+        if tile.backup || tile.backup_covered {
+            return self.backup_fill;
         }
         let depth = (tile.depth as usize).min(DEPTHS - 1);
         let fill = match (tile.age_bucket, tile.ext_color) {
@@ -405,6 +417,8 @@ fn paint_tiles(
             Some((2, 1.0, colors.hover_border))
         } else if tile.marked {
             Some((1, 2.0, colors.marked_border))
+        } else if tile.backup {
+            Some((1, 2.0, colors.backup_border))
         } else {
             None
         };
