@@ -471,6 +471,36 @@ pub fn backup_orange_ink(theme: &Theme) -> Hsla {
     }
 }
 
+/// The sky blue of the `SapiaOStree` mark, darkened on a light theme: the
+/// border of a tile marked for both backup and removal.
+pub fn both_blue(theme: &Theme) -> Hsla {
+    if dark(theme) {
+        rgb(0x0038_bdf8).into()
+    } else {
+        rgb(0x0002_84c7).into()
+    }
+}
+
+/// `hue` at the saturation and lightness of the removal red, so tiles tinted
+/// with it weigh the same as a removal tile.
+const fn as_heavy_as_danger(theme: &Theme, hue: f32) -> Hsla {
+    Hsla {
+        h: hue,
+        ..theme.danger
+    }
+}
+
+/// The green that tints a tile marked only for backup: a backup keeps where
+/// red removes.
+pub fn backup_green(theme: &Theme) -> Hsla {
+    as_heavy_as_danger(theme, 1.0 / 3.0)
+}
+
+/// The blue that tints a tile marked for both backup and removal.
+pub fn both_tint(theme: &Theme) -> Hsla {
+    as_heavy_as_danger(theme, both_blue(theme).h)
+}
+
 /// Text on a filled highlight.
 pub const fn on_highlight(theme: &Theme) -> Hsla {
     if dark(theme) {

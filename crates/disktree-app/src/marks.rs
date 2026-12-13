@@ -57,6 +57,23 @@ impl Marks {
             .min_by_key(|ancestor| ancestor.as_os_str().len())
     }
 
+    /// The marks here that are, contain or sit inside a mark of `other`.
+    ///
+    /// Two marks that touch this way act on the same bytes, so the order the
+    /// two lists are carried out in matters.
+    pub fn overlapping(&self, other: &Self) -> Vec<PathBuf> {
+        self.items
+            .iter()
+            .filter(|item| {
+                other.items.iter().any(|mark| {
+                    item.path.starts_with(&mark.path)
+                        || mark.path.starts_with(&item.path)
+                })
+            })
+            .map(|item| item.path.clone())
+            .collect()
+    }
+
     pub fn remove(&mut self, path: &Path) {
         if self.index.remove(path) {
             self.items.retain(|item| item.path != path);
@@ -175,6 +192,31 @@ mod tests {
         marks.toggle(target("/home/tobi/a", 1));
         marks.toggle(target("/home/tobi/a", 1));
         assert_eq!(marks.len(), 1);
+    }
+
+    #[test]
+    fn overlapping_finds_equal_parent_and_child_marks() {
+        let mut trash = Marks::default();
+        trash.toggle(target("/home/tobi/same", 1));
+        trash.toggle(target("/home/tobi/parent", 1));
+        trash.toggle(target("/home/tobi/solo/child", 1));
+        trash.toggle(target("/home/tobi/apart", 1));
+        let mut backup = Marks::default();
+        backup.toggle(target("/home/tobi/same", 1));
+        backup.toggle(target("/home/tobi/parent/child", 1));
+        backup.toggle(target("/home/tobi/solo", 1));
+        backup.toggle(target("/home/tobi/apartment", 1));
+
+        assert_eq!(
+            trash.overlapping(&backup),
+            [
+                PathBuf::from("/home/tobi/same"),
+                PathBuf::from("/home/tobi/parent"),
+                PathBuf::from("/home/tobi/solo/child"),
+            ],
+            "equal, parent-trash and child-trash all overlap; a name that              merely starts the same does not"
+        );
+        assert!(Marks::default().overlapping(&backup).is_empty());
     }
 
     #[test]

@@ -2280,3 +2280,140 @@ fn an_unsafe_backup_destination_is_refused(cx: &mut TestAppContext) {
     press(cx, "escape");
     assert_eq!(read(&view, cx, |app| app.screen), Screen::Explore);
 }
+
+/// Marking for backup never clears a removal mark, nor the other way round,
+/// and a path on both lists is drawn as both.
+#[gpui_kit::test]
+fn a_path_can_be_marked_for_both_and_is_drawn_as_both(cx: &mut TestAppContext) {
+    cx.update(gpui_omarchy::init);
+    let temp = fixture();
+    let (view, cx) = view_over(temp.path(), cx);
+    draw(cx);
+
+    update(&view, cx, |app, cx| {
+        let junk = top_level(app, "junk");
+        app.select(Some(junk.clone()), cx);
+        app.toggle_mark(&junk, cx);
+        app.toggle_backup_mark(&junk, cx);
+    });
+    let (trash, backup) =
+        read(&view, cx, |app| (app.marks.len(), app.backup_marks.len()));
+    assert_eq!((trash, backup), (1, 1), "each mark leaves the other alone");
+    draw(cx);
+    let mosaic = update(&view, cx, |app, _| app.prepare());
+    assert!(
+        mosaic.tiles.iter().any(|tile| tile.marked && tile.both()),
+        "the tile is drawn as marked for both"
+    );
+
+    // Unmarking one list keeps the other.
+    update(&view, cx, |app, cx| {
+        let junk = top_level(app, "junk");
+        app.toggle_backup_mark(&junk, cx);
+    });
+    let (trash, backup) =
+        read(&view, cx, |app| (app.marks.len(), app.backup_marks.len()));
+    assert_eq!((trash, backup), (1, 0));
+}
+
+/// A parent marked for one and a child marked for the other touch the same
+/// bytes, whichever way round.
+#[gpui_kit::test]
+fn nested_removal_and_backup_marks_block_the_removal(cx: &mut TestAppContext) {
+    cx.update(gpui_omarchy::init);
+    let temp = fixture();
+    let (view, cx) = view_over(temp.path(), cx);
+    draw(cx);
+    let (junk, deeper) = read(&view, cx, |app| {
+        let junk = top_level(app, "junk");
+        let deeper = child_crumbs(app, &junk, "deeper");
+        (junk, deeper)
+    });
+
+    update(&view, cx, |app, cx| {
+        app.toggle_mark(&junk, cx);
+        app.toggle_backup_mark(&deeper, cx);
+    });
+    assert_eq!(
+        read(&view, cx, Disktree::removal_blocked_by_backup),
+        [temp.path().join("junk")],
+        "parent for removal, child for backup"
+    );
+    let mosaic = update(&view, cx, |app, _| app.prepare());
+    assert!(
+        mosaic.tiles.iter().any(|tile| tile.both() && !tile.marked),
+        "what is inside the removed directory is drawn as both"
+    );
+
+    update(&view, cx, |app, cx| {
+        app.clear_marks(cx);
+        app.backup_marks.remove(&temp.path().join("junk/deeper"));
+        app.toggle_backup_mark(&junk, cx);
+        app.toggle_mark(&deeper, cx);
+    });
+    assert_eq!(
+        read(&view, cx, Disktree::removal_blocked_by_backup),
+        [temp.path().join("junk/deeper")],
+        "parent for backup, child for removal"
+    );
+}
+
+/// Removal waits for the backup: the review screen refuses it, and the mark
+/// that lifts the block is the one the finished copy clears.
+#[gpui_kit::test]
+fn removal_waits_for_the_backup_then_unlocks(cx: &mut TestAppContext) {
+    cx.update(gpui_omarchy::init);
+    let temp = fixture();
+    let destination = tempfile::TempDir::new().expect("tempdir");
+    let (view, cx) = view_over(temp.path(), cx);
+    draw(cx);
+
+    update(&view, cx, |app, cx| {
+        let junk = top_level(app, "junk");
+        app.select(Some(junk.clone()), cx);
+        app.toggle_mark(&junk, cx);
+        app.toggle_backup_mark(&junk, cx);
+        app.removal_mode = RemovalMode::Permanent;
+        app.screen = Screen::Review;
+    });
+    draw(cx);
+    press(cx, "enter");
+    assert!(
+        !read(&view, cx, |app| app.confirm_open),
+        "no delete prompt while the backup is pending"
+    );
+    update(&view, cx, Disktree::begin_removal);
+    assert_eq!(read(&view, cx, |app| app.screen), Screen::Review);
+    assert!(
+        temp.path().join("junk/blob.bin").exists(),
+        "nothing removed"
+    );
+
+    update(&view, cx, |app, cx| {
+        app.backup_destination = destination.path().display().to_string();
+        app.open_backup(cx);
+        app.begin_backup(cx);
+    });
+    finish_backup(&view, cx);
+    let (trash, backup, blocked) = read(&view, cx, |app| {
+        (
+            app.marks.len(),
+            app.backup_marks.len(),
+            app.removal_blocked_by_backup(),
+        )
+    });
+    assert_eq!((trash, backup), (1, 0), "only the backup mark is cleared");
+    assert!(blocked.is_empty(), "the block lifts by itself");
+    assert!(
+        destination.path().join("junk/blob.bin").exists(),
+        "the backup holds a copy"
+    );
+
+    update(&view, cx, |app, _| app.screen = Screen::Review);
+    draw(cx);
+    press(cx, "enter");
+    assert!(
+        read(&view, cx, |app| app.confirm_open),
+        "the prompt opens now"
+    );
+}

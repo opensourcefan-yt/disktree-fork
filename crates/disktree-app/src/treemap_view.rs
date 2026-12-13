@@ -59,6 +59,14 @@ pub struct TileDeco {
     pub selected: bool,
 }
 
+impl TileDeco {
+    /// Marked for removal and for backup, on the tile or the directory
+    /// around it: the backup has to come first.
+    pub const fn both(&self) -> bool {
+        (self.marked || self.covered) && (self.backup || self.backup_covered)
+    }
+}
+
 /// Everything the mosaic needs for one frame.
 #[derive(Clone, Debug, Default)]
 pub struct Mosaic {
@@ -168,6 +176,7 @@ struct Colors {
     marked_border: Hsla,
     marked_label: Hsla,
     backup_border: Hsla,
+    both_border: Hsla,
     warning: Hsla,
     hatch: Hsla,
     /// Fills per category, then per depth.
@@ -178,6 +187,7 @@ struct Colors {
     age: Vec<[Hsla; DEPTHS]>,
     marked_fill: Hsla,
     backup_fill: Hsla,
+    both_fill: Hsla,
     /// The surface a filtered-out fill steps back toward.
     inset: Hsla,
 }
@@ -215,10 +225,12 @@ impl Colors {
             label_dim: palette::label_color(theme, 1).opacity(0.5),
             hover_border: theme.bright.opacity(0.55),
             selected_border: palette::highlight(theme),
-            marked_border: theme.danger,
+            // The three marks borrow the colours of the SOS mark: amber for
+            // removal, orange for backup, blue for both.
+            marked_border: palette::highlight(theme),
             marked_label: theme.danger,
-            // Green: a backup keeps, where red removes.
-            backup_border: theme.success,
+            backup_border: palette::backup_orange(theme),
+            both_border: palette::both_blue(theme),
             warning: theme.warning,
             hatch: palette::hatch(theme),
             fill: CATEGORIES
@@ -239,13 +251,25 @@ impl Colors {
                 })
                 .collect(),
             marked_fill: palette::mix(theme.inset, theme.danger, 0.16),
-            backup_fill: palette::mix(theme.inset, theme.success, 0.16),
+            backup_fill: palette::mix(
+                theme.inset,
+                palette::backup_green(theme),
+                0.16,
+            ),
+            both_fill: palette::mix(
+                theme.inset,
+                palette::both_tint(theme),
+                0.16,
+            ),
             inset: theme.inset,
         }
     }
 
     fn fill(&self, tile: &TileDeco) -> Hsla {
         // Marked, or inside something marked: it all goes together.
+        if tile.both() {
+            return self.both_fill;
+        }
         if tile.marked || tile.covered {
             return self.marked_fill;
         }
@@ -415,10 +439,16 @@ fn paint_tiles(
             Some((3, 2.0, colors.selected_border))
         } else if tile.hovered {
             Some((2, 1.0, colors.hover_border))
-        } else if tile.marked {
-            Some((1, 2.0, colors.marked_border))
-        } else if tile.backup {
-            Some((1, 2.0, colors.backup_border))
+        } else if tile.marked || tile.backup {
+            Some((
+                1,
+                2.0,
+                match (tile.both(), tile.marked) {
+                    (true, _) => colors.both_border,
+                    (false, true) => colors.marked_border,
+                    (false, false) => colors.backup_border,
+                },
+            ))
         } else {
             None
         };

@@ -1676,14 +1676,21 @@ fn selection_section(
     let backed_up = path
         .as_deref()
         .is_some_and(|path| app.backup_marks.contains(path));
-    if backed_up
+    let in_backup = backed_up
         || path
             .as_deref()
-            .is_some_and(|path| app.backup_marks.ancestor(path).is_some())
-    {
+            .is_some_and(|path| app.backup_marks.ancestor(path).is_some());
+    if in_backup {
         chips.push(widgets::chip(
             crate::i18n::t("Marked for backup"),
             theme.success,
+            cx,
+        ));
+    }
+    if in_backup && (marked || covered_by.is_some()) {
+        chips.push(widgets::chip(
+            crate::i18n::t("Marked for backup & removal — back up first"),
+            palette::both_blue(theme),
             cx,
         ));
     }
@@ -1705,9 +1712,9 @@ fn selection_section(
 
     // Open is secondary: Enter already does it. Marking is the action this
     // tool exists for, so it takes the highlight.
-    // The longer labels ("Segna per la rimozione", "Segna per il backup")
-    // may not fit one row in a narrow panel, so the row wraps.
-    let mut actions = div().flex().flex_row().flex_wrap().gap(space::SM);
+    // One button per row, as wide as the panel: the labels differ in length
+    // per language and the panel in width, but each button stays where it is.
+    let mut actions = div().flex().flex_col().gap(space::SM);
     if !is_current_root {
         if node.is_dir() {
             let crumbs = target.clone();
@@ -1719,7 +1726,7 @@ fn selection_section(
                     cx,
                 )
                 .tab_stop(false)
-                .flex_1()
+                .w_full()
                 .justify_center()
                 .on_click(cx.listener(
                     move |this, _, window, cx| {
@@ -1741,7 +1748,9 @@ fn selection_section(
             cx,
         )
         .tab_stop(false)
-        // Orange, beside the amber "Mark for removal". Filled while it can
+        .w_full()
+        .justify_center()
+        // Orange, below the amber "Mark for removal". Filled while it can
         // mark, outlined once the tile is marked for backup.
         .map(|backup| {
             if backed_up {
@@ -1784,7 +1793,7 @@ fn selection_section(
         };
         let mark = button("mark", label, ButtonVariant::Primary, cx)
             .tab_stop(false)
-            .flex_1()
+            .w_full()
             .justify_center()
             .on_click(cx.listener(move |this, _, window, cx| {
                 if let Some(ancestor) = ancestor.as_deref().filter(|_| !marked)
@@ -3316,9 +3325,57 @@ fn review_summary(
 
     panel
         .child(div().flex_1())
+        .children(backup_first_banner(app, cx))
         .children(notice_line(app, theme, cx))
         .child(export_controls(plan, cx))
         .child(commit_controls(app, plan, cx))
+}
+
+/// Why the commit is disabled while a marked path still waits for its
+/// backup, and the way to the backup screen that lifts it.
+fn backup_first_banner(
+    app: &Disktree,
+    cx: &Context<'_, Disktree>,
+) -> Option<Div> {
+    let waiting = app.removal_blocked_by_backup().len();
+    if waiting == 0 {
+        return None;
+    }
+    let orange = palette::backup_orange_ink(cx.omarchy());
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap(space::SM)
+            .p(space::SM)
+            .border_1()
+            .border_color(orange)
+            .bg(orange.opacity(0.1))
+            .child(
+                div()
+                    .text_size(text::CAPTION)
+                    .text_color(orange)
+                    .child(crate::i18n::t(
+                        "Items marked for both backup and removal must be backed up first.",
+                    )),
+            )
+            .child(
+                button(
+                    "back-up-first",
+                    crate::i18n::tf("Back up first ({0})", &[&waiting]),
+                    ButtonVariant::Outline,
+                    cx,
+                )
+                .w_full()
+                .justify_center()
+                .border_color(orange)
+                .text_color(orange)
+                .on_click(cx.listener(|this, _, window, cx| {
+                    this.open_backup(cx);
+                    window.focus(&this.focus, cx);
+                })),
+            ),
+    )
 }
 
 /// The list handed on instead of acted on: saved as paths, or copied as a
@@ -3383,6 +3440,7 @@ fn commit_controls(
         ),
     };
     let unavailable = plan.is_empty()
+        || !app.removal_blocked_by_backup().is_empty()
         || (app.removal_mode == RemovalMode::Trash
             && !app.trash_backend.is_available());
 

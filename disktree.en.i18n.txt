@@ -374,3 +374,9 @@ Same as {0} with {1} CPUs=Same as {0} with {1} CPUs
 {0} from the next scan; no settings directory to save it in={0} from the next scan; no settings directory to save it in
 Up to about 8 workers a scan finishes sooner: a whole drive took a third less time with 8 than with Balanced. Past that it is no faster, but uses over twice the CPU and runs the fans at full speed.=Up to about 8 workers a scan finishes sooner: a whole drive took a third less time with 8 than with Balanced. Past that it is no faster, but uses over twice the CPU and runs the fans at full speed.
 More workers finish a scan sooner only up to a point. Past it they use more CPU for no gain, and can run the fans at full speed.=More workers finish a scan sooner only up to a point. Past it they use more CPU for no gain, and can run the fans at full speed.
+
+# Backup before removal.
+Back up first ({0})=Back up first ({0})
+Backup done: what is marked for removal can now be removed.=Backup done: what is marked for removal can now be removed.
+Items marked for both backup and removal must be backed up first.=Items marked for both backup and removal must be backed up first.
+Marked for backup & removal — back up first=Marked for backup & removal — back up first

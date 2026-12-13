@@ -373,3 +373,9 @@ Same as {0} with {1} CPUs=Come {0} con {1} CPU
 {0} from the next scan; no settings directory to save it in={0} dalla prossima scansione; nessuna cartella delle impostazioni in cui salvarlo
 Up to about 8 workers a scan finishes sooner: a whole drive took a third less time with 8 than with Balanced. Past that it is no faster, but uses over twice the CPU and runs the fans at full speed.=Fino a circa 8 thread la scansione finisce prima: un intero disco ha impiegato un terzo di tempo in meno con 8 che con Bilanciato. Oltre non è più veloce, ma usa più del doppio della CPU e porta le ventole al massimo.
 More workers finish a scan sooner only up to a point. Past it they use more CPU for no gain, and can run the fans at full speed.=Più thread concludono prima una scansione solo fino a un certo punto. Oltre usano più CPU senza vantaggi e possono portare le ventole al massimo.
+
+# Backup before removal.
+Back up first ({0})=Fai prima il backup ({0})
+Backup done: what is marked for removal can now be removed.=Backup fatto: ciò che è segnato per la rimozione ora può essere rimosso.
+Items marked for both backup and removal must be backed up first.=Gli elementi segnati sia per il backup sia per la rimozione vanno prima salvati nel backup.
+Marked for backup & removal — back up first=Segnato per backup e rimozione — fai prima il backup

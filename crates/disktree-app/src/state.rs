@@ -2364,7 +2364,7 @@ impl Disktree {
     /// The review screen's commit: move to the trash at once, or ask first for
     /// a permanent deletion, which cannot be undone.
     pub fn commit(&mut self, cx: &mut Context<'_, Self>) {
-        if self.plan().is_empty() {
+        if self.plan().is_empty() || self.refuse_unbacked_removal(cx) {
             return;
         }
         match self.removal_mode {
@@ -2471,11 +2471,37 @@ impl Disktree {
         self.cache = None;
     }
 
+    /// What is marked for removal and still marked for backup too: those
+    /// marks touch the same bytes, so the backup has to run first.
+    pub fn removal_blocked_by_backup(&self) -> Vec<PathBuf> {
+        self.marks.overlapping(&self.backup_marks)
+    }
+
+    /// The hard guard behind the review screen's disabled button: say why and
+    /// return `true` while a removal would run before its backup.
+    fn refuse_unbacked_removal(&mut self, cx: &mut Context<'_, Self>) -> bool {
+        if self.removal_blocked_by_backup().is_empty() {
+            return false;
+        }
+        self.notice = Some((
+            crate::i18n::t(
+                "Items marked for both backup and removal must be backed up first.",
+            )
+            .into(),
+            Status::Warning,
+        ));
+        cx.notify();
+        true
+    }
+
     pub fn begin_removal(&mut self, cx: &mut Context<'_, Self>) {
         let plan = self.plan();
         if plan.is_empty() {
             self.notice = Some(("nothing is marked".into(), Status::Warning));
             cx.notify();
+            return;
+        }
+        if self.refuse_unbacked_removal(cx) {
             return;
         }
         // This window quits once the prompt is answered yes, and quitting
@@ -2779,6 +2805,18 @@ impl Disktree {
             .collect();
         for path in &gone {
             self.backup_marks.remove(path);
+        }
+        if !gone.is_empty()
+            && !self.marks.is_empty()
+            && self.removal_blocked_by_backup().is_empty()
+        {
+            self.notice = Some((
+                crate::i18n::t(
+                    "Backup done: what is marked for removal can now be removed.",
+                )
+                .into(),
+                Status::Success,
+            ));
         }
         cx.notify();
         false
