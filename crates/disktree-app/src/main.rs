@@ -1,4 +1,4 @@
-//! `disktree`: find what is eating a volume, mark it, and remove it.
+//! `sapiaostree`: find what is eating a volume, mark it, and remove it.
 //!
 //! The window opens on a treemap of the scanned root — the home directory
 //! unless another path is given — with a breadcrumb bar, a selection line, and a
@@ -52,9 +52,9 @@ struct Args {
 }
 
 const USAGE: &str = "\
-disktree — a treemap of what is using your disk
+sapiaostree — a treemap of what is using your disk
 
-usage: disktree [OPTIONS] [PATH]
+usage: sapiaostree [OPTIONS] [PATH]
 
 arguments:
   PATH              directory to scan (default: the home directory)
@@ -136,7 +136,7 @@ fn run() -> Result<()> {
         && std::env::var_os("CMUX_SURFACE_ID").is_some()
         && std::env::var_os("DISKTREE_CMUX_DETACHED").is_none()
     {
-        Command::new(std::env::current_exe().context("find disktree")?)
+        Command::new(std::env::current_exe().context("find sapiaostree")?)
             .args(std::env::args_os().skip(1))
             .env("DISKTREE_CMUX_DETACHED", "1")
             .stdin(Stdio::null())
@@ -145,7 +145,7 @@ fn run() -> Result<()> {
             // Zero makes the child the leader of a new process group.
             .process_group(0)
             .spawn()
-            .context("start disktree")?;
+            .context("start sapiaostree")?;
         return Ok(());
     }
 
@@ -211,10 +211,10 @@ fn run() -> Result<()> {
                         }),
                         // Wayland app id. Hyprland reports it as the window
                         // class, and the desktop entry's StartupWMClass and
-                        // the documented window rule both match `disktree`.
+                        // the documented window rule both match `sapiaostree`.
                         // Left unset, the class is empty and that rule never
                         // matches.
-                        app_id: Some("disktree".to_owned()),
+                        app_id: Some("sapiaostree".to_owned()),
                         // Below this the treemap stops being readable, so ask
                         // the compositor not to go there.
                         window_min_size: Some(size(px(900.), px(600.))),
@@ -236,7 +236,7 @@ fn run() -> Result<()> {
                         })
                     },
                 )
-                .expect("open the disktree window");
+                .expect("open the sapiaostree window");
 
             // The treemap owns the keyboard from the first frame; there is no
             // text field to focus first.
@@ -279,7 +279,7 @@ fn centered_in(
     )
 }
 
-/// The work area — the screen minus its taskbar — of the monitor disktree
+/// The work area — the screen minus its taskbar — of the monitor sapiaostree
 /// was started on, in logical pixels.
 ///
 /// The launcher is what says where the user is: the console window the
@@ -549,7 +549,7 @@ fn parse_args_with_power(
     })
 }
 
-/// The console of the terminal disktree was started from, if any: a
+/// The console of the terminal sapiaostree was started from, if any: a
 /// windowed program on Windows gets none of its own.
 #[cfg(windows)]
 mod console {

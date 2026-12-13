@@ -1,4 +1,4 @@
-# disktree — agent guide
+# sapiaostree — agent guide
 
 A GPUI + gpui-omarchy treemap explorer for disk usage on Omarchy. Read
 `README.md` for the product; this file is the working contract.
@@ -18,7 +18,7 @@ make run                        # build and run, scanning $HOME
 make install                    # ~/.local: binary, desktop entry, icon
 make install PREFIX=/usr/local  # system-wide (needs root)
 make uninstall
-make bundle                     # macOS: target/bundle/disktree.app and its zip
+make bundle                     # macOS: target/bundle/sapiaostree.app and its zip
 make lint                       # rustfmt --check, then clippy --all-targets -D warnings
 make test                       # core and window-harness tests
 make ci                         # lint, then test
@@ -26,12 +26,12 @@ make fmt                        # format in place
 ```
 
 `make install` is the supported way to put this on a machine: it installs the
-release binary, `packaging/disktree.desktop.in` (rendered with the real install
-prefix and the crate version) and `assets/disktree.svg`. Keep the desktop
+release binary, `packaging/sapiaostree.desktop.in` (rendered with the real install
+prefix and the crate version) and `assets/sapiaostree.svg`. Keep the desktop
 entry's `Categories` to a single main category plus additional ones, or
 `desktop-file-validate` complains.
 
-On macOS `make install` installs `target/bundle/disktree.app` into
+On macOS `make install` installs `target/bundle/sapiaostree.app` into
 `~/Applications` instead, built by `cargo xtask bundle` from
 `packaging/macos/` (the `Info.plist` template and the icon's SVG). The bundle
 identifier there keys every macOS permission grant; do not change it lightly.

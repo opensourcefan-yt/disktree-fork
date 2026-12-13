@@ -4,7 +4,7 @@
     Install SapiaOStree: the release binary and its language files.
 
 .DESCRIPTION
-    Copies disktree.exe and every disktree.<lang>.i18n.txt beside it, so the
+    Copies sapiaostree.exe and every disktree.<lang>.i18n.txt beside it, so the
     program finds its languages at startup (it looks next to the executable
     first). Nothing else is installed; there is no service and no registry key.
 
@@ -12,10 +12,10 @@
     Use build.ps1 directly when Rust has to be installed as well.
 
 .PARAMETER Prefix
-    Install directory. Default: %LOCALAPPDATA%\Programs\disktree.
+    Install directory. Default: %LOCALAPPDATA%\Programs\sapiaostree.
 
 .PARAMETER NoBuild
-    Do not build; install an already built target\release\disktree.exe.
+    Do not build; install an already built target\release\sapiaostree.exe.
 
 .PARAMETER Uninstall
     Remove exactly what this script installed.
@@ -24,14 +24,14 @@
     .\install.ps1
 
 .EXAMPLE
-    .\install.ps1 -Prefix 'C:\Tools\disktree'
+    .\install.ps1 -Prefix 'C:\Tools\sapiaostree'
 
 .EXAMPLE
     .\install.ps1 -Uninstall
 #>
 [CmdletBinding()]
 param(
-    [string]$Prefix = (Join-Path $env:LOCALAPPDATA 'Programs\disktree'),
+    [string]$Prefix = (Join-Path $env:LOCALAPPDATA 'Programs\sapiaostree'),
     [switch]$NoBuild,
     [switch]$Uninstall
 )
@@ -42,12 +42,12 @@ $ErrorActionPreference = 'Stop'
 $RepoRoot = $PSScriptRoot
 if (-not $RepoRoot) { $RepoRoot = (Get-Location).ProviderPath }
 
-$binary = Join-Path $RepoRoot 'target\release\disktree.exe'
+$binary = Join-Path $RepoRoot 'target\release\sapiaostree.exe'
 $languages = @(Get-ChildItem -LiteralPath $RepoRoot -Filter 'disktree.*.i18n.txt' -File |
     Sort-Object Name)
 
 if ($Uninstall) {
-    Remove-Item -LiteralPath (Join-Path $Prefix 'disktree.exe') -Force -ErrorAction SilentlyContinue
+    Remove-Item -LiteralPath (Join-Path $Prefix 'sapiaostree.exe') -Force -ErrorAction SilentlyContinue
     foreach ($file in $languages) {
         Remove-Item -LiteralPath (Join-Path $Prefix $file.Name) -Force -ErrorAction SilentlyContinue
     }
@@ -62,7 +62,7 @@ if ($Uninstall) {
 if (-not $NoBuild -and -not (Test-Path $binary)) {
     $build = Join-Path $RepoRoot 'build.ps1'
     if (-not (Test-Path $build)) {
-        throw "no $binary and no build.ps1; build disktree first"
+        throw "no $binary and no build.ps1; build sapiaostree first"
     }
     Write-Host 'Building SapiaOStree (release)...'
     & $build
@@ -73,13 +73,13 @@ if (-not (Test-Path $binary)) {
 }
 
 New-Item -ItemType Directory -Force -Path $Prefix | Out-Null
-Copy-Item -LiteralPath $binary -Destination (Join-Path $Prefix 'disktree.exe') -Force
+Copy-Item -LiteralPath $binary -Destination (Join-Path $Prefix 'sapiaostree.exe') -Force
 foreach ($file in $languages) {
     Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $Prefix $file.Name) -Force
 }
 
 $languages | ForEach-Object { Write-Host "  language: $($_.Name)" }
-Write-Host "installed: $(Join-Path $Prefix 'disktree.exe')"
+Write-Host "installed: $(Join-Path $Prefix 'sapiaostree.exe')"
 
 $onPath = ($env:Path -split ';') -contains $Prefix
 if (-not $onPath) {

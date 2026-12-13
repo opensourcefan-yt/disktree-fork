@@ -34,17 +34,17 @@ itself a fork of [`tobi/disktree`](https://github.com/tobi/disktree), and adds:
   gets a number (`notes (2).txt`, `photos (2)`). See
   [Backing up](#backing-up).
 
-**Name.** The app is shown as SapiaOStree: window title, in-app heading,
-macOS application menu, and the name in the Linux launcher. For
-compatibility with the upstream layout, the command-line binary is still
-called `disktree`, and so are the crate names, the language file names
-(`disktree.<lang>.i18n.txt`), the config folder (`~/.config/disktree`) and
-the window class (`disktree`).
+**Name.** The app is called SapiaOStree: window title, in-app heading, macOS
+application menu, launcher entry, the command-line binary (`sapiaostree`),
+the icon and the window class (`sapiaostree`). To keep upstream diffs and
+cherry-picks easy, the crate names (`disktree-core`, `disktree-app`), the
+language file names (`disktree.<lang>.i18n.txt`) and the config folder
+(`~/.config/disktree`) keep the original name.
 
 The removal safety rules (see [What it refuses to do](#what-it-refuses-to-do))
 are unchanged: `removal.rs` is untouched, and the backup reuses them. The release downloads and AUR packages mentioned below belong to
-the upstream project and do not include the Italian file; to get it, build this
-fork from source.
+the upstream project (there the app is still called `disktree`) and do not
+include the Italian file; to get it, build this fork from source.
 
 ### Languages
 
@@ -55,7 +55,7 @@ text, so a missing key, or a missing file, shows English.
 
 `make install` copies every `disktree.*.i18n.txt` next to the binary in
 `~/.local/bin`; `install.ps1` and `build.ps1` do the same on Windows. To try a
-file without installing, run `disktree` from a directory that contains it, or
+file without installing, run `sapiaostree` from a directory that contains it, or
 copy it to `~/.config/disktree/`.
 
 To add a language, copy `disktree.en.i18n.txt` to `disktree.<code>.i18n.txt`,
@@ -79,7 +79,7 @@ make install
 `make install` builds a release binary and puts four things under `~/.local`
 (no root needed):
 
-- `~/.local/bin/disktree`
+- `~/.local/bin/sapiaostree`
 - the language files, `~/.local/bin/disktree.*.i18n.txt`
 - a desktop entry, so SapiaOStree is in the launcher and in a file manager's
   **Open with** for a directory (it adds a handler; it never becomes the
@@ -126,14 +126,14 @@ Or build it, with Rust 1.97 or newer and Xcode or its Command Line Tools.
 macOS does not come with Rust; install it with [rustup](https://rustup.rs).
 
 ```sh
-make install     # ~/Applications/disktree.app, and ~/.local/bin/disktree
+make install     # ~/Applications/sapiaostree.app, and ~/.local/bin/sapiaostree
 make uninstall
 ```
 
-To see everything, give disktree **Full Disk Access** in System Settings ›
+To see everything, give SapiaOStree **Full Disk Access** in System Settings ›
 Privacy & Security (the panel offers a button when it is missing), then
 reopen it. Without it macOS hides Mail, Messages, Safari, other apps' data
-and the Trash, and disktree counts them as unreadable. Started from a
+and the Trash, and SapiaOStree counts them as unreadable. Started from a
 terminal, it is the terminal that needs the access. macOS also asks once
 each for Desktop, Documents and Downloads.
 
@@ -166,9 +166,9 @@ On Windows 10 or 11, download `disktree-*-x86_64-windows.zip`
 Tools, C++ workload):
 
 ```powershell
-git clone https://github.com/tobi/disktree
-cd disktree
-cargo build --release    # target\release\disktree.exe
+git clone https://github.com/opensourcefan-yt/disktree-fork
+cd disktree-fork
+cargo build --release    # target\release\sapiaostree.exe
 ```
 
 See [On Windows](#on-windows) for what differs there.
@@ -176,10 +176,10 @@ See [On Windows](#on-windows) for what differs there.
 ## Use
 
 ```sh
-disktree            # scan the home directory
-disktree --disk     # the whole disk it lives on
-disktree ~/src      # or any directory
-disktree --help     # options: apparent size, follow links, skip hidden, …
+sapiaostree            # scan the home directory
+sapiaostree --disk     # the whole disk it lives on
+sapiaostree ~/src      # or any directory
+sapiaostree --help     # options: apparent size, follow links, skip hidden, …
 ```
 
 ### The screen
@@ -289,7 +289,7 @@ there, then choose:
 - **Delete permanently** — `rm -rf` semantics. It always asks first, in a dialog
   that names what goes and how much comes back.
 
-When it finishes, disktree scans again so the numbers on screen match the disk,
+When it finishes, SapiaOStree scans again so the numbers on screen match the disk,
 and shows how much free space was actually gained.
 
 ### Backing up
@@ -395,7 +395,7 @@ entry resets the scan root directly to that volume.
 ## The whole disk
 
 Click `/` (or any directory above the scanned root) in the trail, press
-`g`, run `disktree --disk`, or use the launcher's *Scan the whole disk*
+`g`, run `sapiaostree --disk`, or use the launcher's *Scan the whole disk*
 action. `g` and `--disk` scan the disk your home directory lives on — `/`
 on Omarchy and on macOS. On macOS the Data volume's second mount,
 `/System/Volumes/Data`, is skipped: it is `/Users`, `/Applications` and the
@@ -438,10 +438,10 @@ The same program, with Windows' answers to the questions above:
   s for WizTree and about 20 s for the walk. It also sees what the walk is
   refused, such as System Volume Information. It is used only for a whole
   NTFS drive, since a folder would still cost the whole table, and not with
-  `-l`, whose links the table does not follow. disktree flushes the volume
+  `-l`, whose links the table does not follow. SapiaOStree flushes the volume
   after its own removals so the rescan shows them; changes other programs
   made seconds before may not show yet.
-  Started without admin rights, disktree walks as before. On a whole NTFS
+  Started without admin rights, SapiaOStree walks as before. On a whole NTFS
   drive without `-l`, or once Windows refuses the walk a folder, the side
   panel offers **Restart as Administrator**, which reopens the same folder
   and options through the UAC prompt; during a widening scan, the wider
@@ -454,7 +454,7 @@ The same program, with Windows' answers to the questions above:
   Settings turns off), any folder holding your profile, such as
   `C:\Users`, and every profile in the folder Windows keeps them in
   (`C:\Users\*`, `Public` and `Default` included), since an elevated
-  disktree may run as another account and can reach them all. What is
+  SapiaOStree may run as another account and can reach them all. What is
   inside a profile can still be removed, as under your own. Names compare
   without regard to case, as Windows compares them.
 - **Hidden** means a name starting with a dot, or the hidden attribute, so
@@ -489,13 +489,13 @@ tested:
 
 ## On Hyprland
 
-Hyprland tiles new windows, so disktree opens into whatever tile it is given.
+Hyprland tiles new windows, so SapiaOStree opens into whatever tile it is given.
 It is designed for a roomy window; float it, or give it a rule. The window
-class is `disktree`.
+class is `sapiaostree`.
 
 ```
-windowrule = float, class:^(disktree)$
-windowrule = size 1400 900, class:^(disktree)$
+windowrule = float, class:^(sapiaostree)$
+windowrule = size 1400 900, class:^(sapiaostree)$
 ```
 
 ## Develop
@@ -541,7 +541,7 @@ one line each, tickets in order.
   egress and unusual constructs. No telemetry, update checks or HTTP; the
   first-party code does not leave the machine.
 - **DISK-2 — Windows build script.** `build.ps1` takes a fresh checkout to
-  `target\release\disktree.exe`, importing the MSVC environment and installing
+  `target\release\sapiaostree.exe`, importing the MSVC environment and installing
   Rust into a repo-local `.tools\` when it cannot go system-wide. One command,
   no admin needed.
 - **DISK-3 — Volume list, zoom and language (i18n).** The bottom bar gained a

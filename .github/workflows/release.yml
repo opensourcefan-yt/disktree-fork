@@ -59,10 +59,10 @@ jobs:
             notes=".github/release-notes/${TAG}.md"
             if [ -f "$notes" ]; then
               gh release create "$TAG" --draft --verify-tag \
-                --title "disktree ${TAG#v}" --notes-file "$notes"
+                --title "sapiaostree ${TAG#v}" --notes-file "$notes"
             else
               gh release create "$TAG" --draft --verify-tag \
-                --title "disktree ${TAG#v}" --generate-notes
+                --title "sapiaostree ${TAG#v}" --generate-notes
             fi
           fi
 
@@ -108,12 +108,12 @@ jobs:
           VERSION: ${{ needs.release.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: |
-          name="disktree-$VERSION-$ARCH-linux"
+          name="sapiaostree-$VERSION-$ARCH-linux"
           mkdir -p "dist/$name"
-          cp target/release/disktree "dist/$name/"
-          strip "dist/$name/disktree"
-          cp packaging/install.sh packaging/disktree.desktop.in \
-             assets/disktree.svg README.md LICENSE disktree.*.i18n.txt "dist/$name/"
+          cp target/release/sapiaostree "dist/$name/"
+          strip "dist/$name/sapiaostree"
+          cp packaging/install.sh packaging/sapiaostree.desktop.in \
+             assets/sapiaostree.svg README.md LICENSE disktree.*.i18n.txt "dist/$name/"
           echo "$VERSION" > "dist/$name/VERSION"
           tar -C dist -czf "dist/$name.tar.gz" "$name"
           (cd dist && sha256sum "$name.tar.gz" > "$name.tar.gz.sha256")
@@ -205,7 +205,7 @@ jobs:
           VERSION: ${{ needs.release.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: |
-          zip="target/bundle/disktree-$VERSION-$ARCH-macos.zip"
+          zip="target/bundle/sapiaostree-$VERSION-$ARCH-macos.zip"
           (cd "$(dirname "$zip")" && shasum -a 256 "$(basename "$zip")" \
             > "$(basename "$zip").sha256")
           gh release upload "$TAG" "$zip" "$zip.sha256" --clobber
@@ -220,7 +220,7 @@ jobs:
           - { runner: windows-11-arm, arch: aarch64 }
     runs-on: ${{ matrix.runner }}
     env:
-      # The C runtime linked in, so disktree.exe also runs where the Visual
+      # The C runtime linked in, so sapiaostree.exe also runs where the Visual
       # C++ runtime was never installed. For the tests too, so both steps
       # share one build.
       RUSTFLAGS: -C target-feature=+crt-static
@@ -250,9 +250,9 @@ jobs:
           VERSION: ${{ needs.release.outputs.version }}
           ARCH: ${{ matrix.arch }}
         run: |
-          $name = "disktree-$env:VERSION-$env:ARCH-windows"
+          $name = "sapiaostree-$env:VERSION-$env:ARCH-windows"
           New-Item -ItemType Directory -Force "dist/$name" | Out-Null
-          Copy-Item target/release/disktree.exe, README.md, LICENSE "dist/$name/"
+          Copy-Item target/release/sapiaostree.exe, README.md, LICENSE "dist/$name/"
           Compress-Archive -Path "dist/$name" -DestinationPath "dist/$name.zip"
           $hash = (Get-FileHash "dist/$name.zip" -Algorithm SHA256).Hash.ToLower()
           # The format `sha256sum -c` reads, with a Unix line ending.

@@ -3,12 +3,12 @@ fn main() {
     use std::{env, fs, path::PathBuf, process::Command};
 
     let icon = PathBuf::from(env::var_os("CARGO_MANIFEST_DIR").unwrap())
-        .join("../../assets/disktree.ico")
+        .join("../../assets/sapiaostree.ico")
         .canonicalize()
         .expect("Windows icon asset is missing");
     let out = PathBuf::from(env::var_os("OUT_DIR").unwrap());
-    let rc = out.join("disktree.rc");
-    let res = out.join("disktree.res");
+    let rc = out.join("sapiaostree.rc");
+    let res = out.join("sapiaostree.res");
 
     // rc.exe treats backslashes inside quoted paths as separators, not escapes.
     let icon_path = icon.to_string_lossy().replace('\\', "/");
@@ -58,7 +58,7 @@ fn main() {
     );
 
     println!("cargo:rerun-if-changed={}", icon.display());
-    println!("cargo:rustc-link-arg-bin=disktree={}", res.display());
+    println!("cargo:rustc-link-arg-bin=sapiaostree={}", res.display());
 }
 
 #[cfg(not(windows))]

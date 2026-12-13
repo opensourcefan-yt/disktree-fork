@@ -1,10 +1,10 @@
 #Requires -Version 5.1
 <#
 .SYNOPSIS
-    Build disktree on Windows, installing the Rust toolchain first if needed.
+    Build sapiaostree on Windows, installing the Rust toolchain first if needed.
 
 .DESCRIPTION
-    One command to go from a fresh Windows checkout to target\release\disktree.exe:
+    One command to go from a fresh Windows checkout to target\release\sapiaostree.exe:
 
       1. Finds Rust (rustup + cargo).
       2. If it is missing, installs it — with Chocolatey when the shell is
@@ -340,7 +340,7 @@ $targetRoot = if ($TargetDir) { $TargetDir } else { Join-Path $RepoRoot 'target'
 
 Push-Location $RepoRoot
 try {
-    Write-Step 'Building disktree (release)'
+    Write-Step 'Building sapiaostree (release)'
     & $rust.Cargo build --release --locked -p disktree-app
     if ($LASTEXITCODE -ne 0) {
         throw "cargo build failed with exit code $LASTEXITCODE."
@@ -358,7 +358,7 @@ try {
 }
 
 # The languages are read from beside the executable; put a copy there so a
-# built disktree.exe finds them wherever it is run from.
+# built sapiaostree.exe finds them wherever it is run from.
 $releaseDir = Join-Path $targetRoot 'release'
 foreach ($file in Get-ChildItem -LiteralPath $RepoRoot -Filter 'disktree.*.i18n.txt' -File) {
     Copy-Item -LiteralPath $file.FullName -Destination (Join-Path $releaseDir $file.Name) -Force
@@ -367,7 +367,7 @@ if (Test-Path (Join-Path $releaseDir 'disktree.de.i18n.txt')) {
     Write-Info "Languages copied to $releaseDir"
 }
 
-$exe = Join-Path $targetRoot 'release\disktree.exe'
+$exe = Join-Path $targetRoot 'release\sapiaostree.exe'
 if (Test-Path $exe) {
     Write-Ok "Built: $exe"
     Write-Info "Run it with:  & '$exe'"
