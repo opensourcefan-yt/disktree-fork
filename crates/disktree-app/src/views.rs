@@ -1705,7 +1705,9 @@ fn selection_section(
 
     // Open is secondary: Enter already does it. Marking is the action this
     // tool exists for, so it takes the highlight.
-    let mut actions = div().flex().flex_row().gap(space::SM);
+    // The longer labels ("Segna per la rimozione", "Segna per il backup")
+    // may not fit one row in a narrow panel, so the row wraps.
+    let mut actions = div().flex().flex_row().flex_wrap().gap(space::SM);
     if !is_current_root {
         if node.is_dir() {
             let crumbs = target.clone();
@@ -1733,12 +1735,36 @@ fn selection_section(
             if backed_up {
                 crate::i18n::t("Unmark backup")
             } else {
-                crate::i18n::t("Backup")
+                crate::i18n::t("Mark for backup")
             },
             ButtonVariant::Outline,
             cx,
         )
         .tab_stop(false)
+        // Orange, beside the amber "Mark for removal". Filled while it can
+        // mark, outlined once the tile is marked for backup.
+        .map(|backup| {
+            if backed_up {
+                let ink = palette::backup_orange_ink(theme);
+                backup
+                    .border_color(ink)
+                    .text_color(ink)
+                    .hover(move |style| {
+                        style.bg(ink.opacity(0.12)).border_color(ink)
+                    })
+            } else {
+                let orange = palette::backup_orange(theme);
+                let on = palette::on_highlight(theme);
+                backup
+                    .bg(orange)
+                    .border_color(orange)
+                    .text_color(on)
+                    .font_weight(FontWeight::SEMIBOLD)
+                    .hover(move |style| {
+                        style.bg(orange.opacity(0.85)).border_color(orange)
+                    })
+            }
+        })
         .on_click(cx.listener(move |this, _, window, cx| {
             this.toggle_backup_mark(&backup_crumbs, cx);
             window.focus(&this.focus, cx);

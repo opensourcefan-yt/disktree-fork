@@ -158,6 +158,7 @@ m trash · p permanent · ! unmark all · s save list · a copy as prompt=m cest
 macOS kept {0} {1} unreadable. Give disktree Full Disk Access, or your terminal if you started it there, then reopen it.=macOS non ha potuto leggere {0} {1}. Dai a disktree l'accesso completo al disco (o al terminale, se l'hai avviato da lì) e riaprilo.
 Magnify, shrink, or reset the view=Ingrandisci, riduci o reimposta la vista
 mark=segna
+Mark for backup=Segna per il backup
 Mark for removal=Segna per la rimozione
 Mark or unmark the tile under the pointer (or the selection) so it can be removed later.=Segna o togli il segno alla tessera sotto il puntatore (o alla selezione) per poterla rimuovere in seguito.
 Mark or unmark the tile you point at=Segna o togli il segno alla tessera indicata

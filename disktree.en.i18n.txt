@@ -159,6 +159,7 @@ m trash · p permanent · ! unmark all · s save list · a copy as prompt=m tras
 macOS kept {0} {1} unreadable. Give disktree Full Disk Access, or your terminal if you started it there, then reopen it.=macOS kept {0} {1} unreadable. Give disktree Full Disk Access, or your terminal if you started it there, then reopen it.
 Magnify, shrink, or reset the view=Magnify, shrink, or reset the view
 mark=mark
+Mark for backup=Mark for backup
 Mark for removal=Mark for removal
 Mark or unmark the tile under the pointer (or the selection) so it can be removed later.=Mark or unmark the tile under the pointer (or the selection) so it can be removed later.
 Mark or unmark the tile you point at=Mark or unmark the tile you point at

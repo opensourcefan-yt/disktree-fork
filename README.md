@@ -287,7 +287,7 @@ and shows how much free space was actually gained.
 
 ### Backing up
 
-`b` (or **Backup** in the panel) marks the tile for backup, a second list
+`b` (or **Mark for backup** in the panel) marks the tile for backup, a second list
 beside the removal marks: a tile marked for backup takes the success colour,
 green, with everything inside it. The same path may be on both lists — back it
 up, then remove it. `shift-b` (or **Copy … to backup…** in the panel, or `b`

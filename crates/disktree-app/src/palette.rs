@@ -15,7 +15,7 @@
 
 use disktree_core::classify::Category;
 use gpui_kit::base::ThemeAppearance;
-use gpui_kit::{Hsla, Rgba};
+use gpui_kit::{Hsla, Rgba, rgb};
 use gpui_omarchy::Theme;
 
 /// The hue a category is drawn in, and how much colour it carries. The
@@ -449,6 +449,26 @@ pub fn age_accent(theme: &Theme, bucket: usize) -> Hsla {
 /// The one strong colour: selection, the main action, what can be had back.
 pub const fn highlight(theme: &Theme) -> Hsla {
     theme.warning
+}
+
+/// Orange of the "Mark for backup" button: redder than the amber highlight
+/// of "Mark for removal" beside it, so the two actions stay apart.
+pub fn backup_orange(theme: &Theme) -> Hsla {
+    if dark(theme) {
+        rgb(0x00ff_8c3a).into()
+    } else {
+        rgb(0x00f9_7316).into()
+    }
+}
+
+/// The same orange where it is read as text or a border on the panel: on a
+/// light theme it is darkened to keep the contrast.
+pub fn backup_orange_ink(theme: &Theme) -> Hsla {
+    if dark(theme) {
+        backup_orange(theme)
+    } else {
+        rgb(0x00c2_410c).into()
+    }
 }
 
 /// Text on a filled highlight.
