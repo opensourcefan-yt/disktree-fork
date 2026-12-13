@@ -224,7 +224,7 @@ impl Colors {
             theme: theme.clone(),
             label_dim: palette::label_color(theme, 1).opacity(0.5),
             hover_border: theme.bright.opacity(0.55),
-            selected_border: palette::highlight(theme),
+            selected_border: theme.foreground,
             // The three marks borrow the colours of the SOS mark: amber for
             // removal, orange for backup, blue for both.
             marked_border: palette::highlight(theme),
